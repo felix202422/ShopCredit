@@ -211,7 +211,7 @@
       '<div class="nl-item"><div class="nl-num">02</div><div><h3>Paper loses money quietly</h3><p>Missed installments, duplicated receipts and forgotten balances erode margin. No one is at fault — the system is.</p></div></div>' +
       '<div class="nl-item"><div class="nl-num">03</div><div><h3>Trust needs structure</h3><p>Clear terms, a written balance and a receipt turn a favour into a fair, repeatable relationship. That is the whole product.</p></div></div>' +
       "</div></div>" +
-      '<div class="editorial-figure reveal reveal-d1"><div class="figure-img" role="img" aria-label="Shopkeeper and customers talking across the counter of a neighbourhood store" style="background-image:url(\'assets/img/about-community.jpg\')">' +
+      '<div class="editorial-figure reveal reveal-d1"><div class="figure-img" role="img" aria-label="Shopkeeper weighing goods for a customer at the counter of a neighbourhood shop" style="background-image:url(\'assets/img/about-community.jpg\')">' +
       '<div class="figure-caption">' + icon("fa-quote-left") + "<div><strong>“The shop is the bank on this street.”</strong>Every credit decision starts with a relationship the platform should protect, not replace.</div></div></div>" +
       '<div class="figure-note"><div class="fn-label">Reconciliation time</div><div class="fn-value">−72%</div><div class="fn-sub">after moving from paper books to ShopCredit</div></div>' +
       "</div></div></div></section>";
@@ -304,7 +304,7 @@
       "</ul>" +
       '<a class="btn btn-outline-brand mt-3" href="features.html#security">Explore security features <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>' +
       "</div>" +
-      '<div class="sf-media reveal reveal-d1" style="background-image:url(\'assets/img/platform-mobile.jpg\')" role="img" aria-label="Hands using a phone beside a shop ledger">' +
+      '<div class="sf-media reveal reveal-d1" style="background-image:url(\'assets/img/platform-mobile.jpg\')" role="img" aria-label="Customers at a phone shop counter in a Tanzanian town">' +
       '<div class="sf-float">' + icon("fa-lock") + "Every action logged and attributable</div></div>" +
       "</div></div></section>";
 
@@ -592,7 +592,7 @@
       "</ul>" +
       '<a class="btn btn-light-brand mt-3" href="how-it-works.html">See the operating model <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></a>' +
       "</div>" +
-      '<div class="sf-media reveal reveal-d1" style="background-image:url(\'assets/img/platform-mobile.jpg\')" role="img" aria-label="Shop ledger and phone on a counter">' +
+      '<div class="sf-media reveal reveal-d1" style="background-image:url(\'assets/img/platform-mobile.jpg\')" role="img" aria-label="A phone shop kiosk on a Tanzanian street">' +
       '<div class="sf-float">' + icon("fa-shield-halved") + "Role-scoped by default</div></div>" +
       "</div></div></section>" +
 

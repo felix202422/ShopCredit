@@ -287,7 +287,7 @@ assets/js/core/                    config, utils, seed, store, auth, layout, ui,
                                    flows, api (backend client), analytics
 assets/js/pages/                   public.js, auth-pages.js, app-common.js,
                                    shop.js, customer.js, attendant.js, admin.js
-assets/img/                        local photography (Unsplash)
+assets/img/                        Tanzanian shop & market photography (CC, see README credits)
 backend/                           Express + Prisma REST API (see backend/README.md)
 tools/                             generate-pages.js, serve-qa.py, asset helpers
 ```
@@ -365,10 +365,21 @@ server and restore the seed afterwards.
 
 ### Photo credits
 
-Photography in `assets/img/` was downloaded from
-[Unsplash](https://unsplash.com) and is used under the Unsplash License.
-Images are referenced locally as CSS backgrounds, so no hotlinking occurs at
-runtime.
+The photography in `assets/img/` shows real Tanzanian shops, markets and
+streets, sourced from [Wikimedia Commons](https://commons.wikimedia.org) and
+used under the Creative Commons licences noted below. Images are stored
+locally as CSS backgrounds, so no hotlinking occurs at runtime.
+
+| Image | Scene | Author | Licence |
+| --- | --- | --- | --- |
+| `hero-main.jpg` | Dawn fish bargain, Dar es Salaam | Daniel Msirikale | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) |
+| `hero-auth.jpg` | Cloth shop, Iringa | Andrés Moreno | [CC BY-SA 2.0](https://creativecommons.org/licenses/by-sa/2.0) |
+| `about-community.jpg` | Shopkeeper at the counter | Seybrah | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0) |
+| `storefronts.jpg` | Street shops, Stone Town | Willem van der Horst | [CC BY 2.0](https://creativecommons.org/licenses/by/2.0) |
+| `platform-mobile.jpg` | Phone shop, Sumbawanga | Helmut Spudich | [CC BY-SA 2.0](https://creativecommons.org/licenses/by-sa/2.0) |
+
+`og-image.jpg` is original ShopCredit artwork. All CC BY-SA images are
+adaptations (cropped/resized) and remain available under the same licence.
 
 ---
 
