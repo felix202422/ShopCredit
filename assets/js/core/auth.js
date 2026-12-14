@@ -12,13 +12,6 @@
   }
 
   SC.auth = {
-    quickAccounts: [
-      { role: "shop", email: "owner@shopcredit.co.tz", label: "Shop owner", name: "Amina Yusuf", desc: "Mwangaza General Store" },
-      { role: "customer", email: "customer@shopcredit.co.tz", label: "Customer", name: "Daniel Mwangi", desc: "Active borrower" },
-      { role: "attendant", email: "attendant@shopcredit.co.tz", label: "Attendant", name: "Grace Njeri", desc: "Mwangaza credit desk" },
-      { role: "admin", email: "admin@shopcredit.co.tz", label: "Administrator", name: "Peter Okafor", desc: "Platform control" }
-    ],
-
     homeFor: function (role) {
       var meta = SC.roleMeta[role];
       return meta ? meta.home : "login.html";
@@ -58,10 +51,6 @@
         .catch(function (error) {
           return { ok: false, error: error.message };
         });
-    },
-
-    loginAs: function (email) {
-      return SC.auth.login(email, SC.DEFAULT_PASSWORD);
     },
 
     logout: function () {

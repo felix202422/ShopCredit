@@ -173,23 +173,40 @@ scripts load to point elsewhere.
 
 ---
 
-## 3. Demo accounts
+## 3. Sign-in credentials
 
-Created by `npm run db:seed`. Shared development-only password: **`shopcredit`**
+> **Keep this section as your reference whenever you need to enter the site.**
+> Every account below is created by `npm run db:seed` and shares the same
+> development-only password: **`shopcredit`** — type the email and password
+> manually on the [login page](login.html) (there are no shortcut buttons).
 
-| Role | Email | Console |
-| --- | --- | --- |
-| Administrator | `admin@shopcredit.co.tz` | `/admin/dashboard.html` |
-| Shop owner | `owner@shopcredit.co.tz` | `/shop/dashboard.html` |
-| Attendant *(permissions restricted)* | `attendant@shopcredit.co.tz` | `/attendant/dashboard.html` |
-| Customer | `customer@shopcredit.co.tz` | `/customer/dashboard.html` |
+| Role | Email | Password | Name | Console (after sign-in) |
+| --- | --- | --- | --- | --- |
+| **Administrator** | `admin@shopcredit.co.tz` | `shopcredit` | Peter Okafor | `admin/dashboard.html` |
+| **Shop owner** | `owner@shopcredit.co.tz` | `shopcredit` | Amina Yusuf | `shop/dashboard.html` |
+| **Attendant** | `attendant@shopcredit.co.tz` | `shopcredit` | Grace Njeri | `attendant/dashboard.html` |
+| **Customer** | `customer@shopcredit.co.tz` | `shopcredit` | Daniel Mwangi | `customer/dashboard.html` |
 
-Additional seeded logins: `grace.bello@shopcredit.co.tz` (second-shop owner),
-`mercy.wanjiku@shopcredit.co.tz` (attendant **without** `canIssueCredit` —
-useful to see permission denials). The login page has one-click sign-in chips.
+**Which account to use for what:**
+
+- **Administrator** — platform control: approve/suspend shops, platform
+  reports, activity logs, system settings.
+- **Shop owner** — the main shop console: approve/reject applications, issue
+  credit, record repayments, manage attendants, reports, receipts.
+- **Attendant** — counter work only: submit applications, register customers.
+  Credit issuance and repayment recording are **switched off** for this
+  account on purpose, so you can see permission denials.
+- **Customer** — borrower portal: apply for credit, track own applications,
+  own accounts, repayments and receipts.
+
+Additional seeded logins (same password): `grace.bello@shopcredit.co.tz`
+(second-shop owner) and `mercy.wanjiku@shopcredit.co.tz` (attendant without
+`canIssueCredit`).
 
 > These accounts, passwords and the seed data exist **for local development
-> only**. Never seed a production database with them.
+> only**. Never seed a production database with them. If sign-in is ever
+> refused, re-run `npm run db:seed` inside `backend/` — it is idempotent and
+> restores all four accounts above.
 
 ---
 

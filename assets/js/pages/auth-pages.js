@@ -193,18 +193,6 @@
   /* -------------------------------------------------------------------- login */
 
   function renderLogin() {
-    var chips = SC.auth.quickAccounts.map(function (a) {
-      var meta = SC.roleMeta[a.role];
-      return (
-        '<div class="col-6"><button class="quick-chip w-100" type="button" data-quick-email="' + a.email + '" data-quick-role="' + a.role + '">' +
-        SC.ui.avatar(a.name, { size: "sm", tone: a.role === "shop" ? "dark" : "" }) +
-        "<span><strong>" + SC.escape(a.label) + "</strong><br>" +
-        '<span class="text-faint">' + SC.escape(a.desc) + "</span></span>" +
-        '<i class="' + meta.icon + ' ms-auto text-faint" aria-hidden="true"></i>' +
-        "</button></div>"
-      );
-    }).join("");
-
     root.innerHTML =
       signedInNotice() +
       '<div class="auth-card">' +
@@ -237,11 +225,6 @@
       '<button class="btn btn-brand btn-lg w-100" type="submit" id="login-submit">' +
       'Sign in <i class="fa-solid fa-arrow-right" aria-hidden="true"></i></button>' +
       "</form>" +
-      '<div class="divider-or"><span>or continue with a quick sign-in</span></div>' +
-      '<div class="quick-logins">' +
-      '<div class="dl-title">Quick sign-ins · password <span class="pw-plain">' + SC.DEFAULT_PASSWORD + "</span></div>" +
-      '<div class="row g-2">' + chips + "</div>" +
-      "</div>" +
       '<p class="auth-switch">New to ShopCredit? <a href="' + SC.url("register-shop.html") + '">Register your shop</a> ' +
       'or <a href="' + SC.url("register-customer.html") + '">create a customer account</a>.</p>' +
       "</div>";
@@ -289,31 +272,6 @@
           return;
         }
         setTimeout(function () { redirectFor(result.user); }, 320);
-      });
-    });
-
-    /* Quick sign-ins -------------------------------------------------------- */
-
-    SC.$$("[data-quick-email]", root).forEach(function (chip) {
-      chip.addEventListener("click", function () {
-        var email = chip.getAttribute("data-quick-email");
-        document.getElementById("login-email").value = email;
-        document.getElementById("login-password").value = SC.DEFAULT_PASSWORD;
-        clearErrors(form);
-        var allChips = SC.$$("[data-quick-email]", root);
-        allChips.forEach(function (c) { c.disabled = true; });
-        chip.classList.add("is-loading");
-        var icon = chip.querySelector(".ms-auto");
-        if (icon) icon.className = "fa-solid fa-circle-notch fa-spin ms-auto";
-        SC.auth.loginAs(email).then(function (result) {
-          if (!result.ok) {
-            allChips.forEach(function (c) { c.disabled = false; });
-            chip.classList.remove("is-loading");
-            showFormError(form, SC.escape(result.error));
-            return;
-          }
-          redirectFor(result.user);
-        });
       });
     });
   }
