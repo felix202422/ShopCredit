@@ -1,0 +1,18 @@
+# ShopCredit — https://www.shopcredit.co.tz
+User-agent: *
+Allow: /
+
+# Private consoles require a session — keep them out of the index
+Disallow: /shop/
+Disallow: /customer/
+Disallow: /attendant/
+Disallow: /admin/
+
+# Utility pages
+Disallow: /404.html
+Disallow: /thank-you.html
+
+# Assets
+Allow: /assets/img/
+
+Sitemap: https://www.shopcredit.co.tz/sitemap.xml

@@ -1,0 +1,116 @@
+/* ==========================================================================
+   ShopCredit — design tokens
+   Editorial fintech identity: forest green, emerald, warm paper, charcoal
+   ========================================================================== */
+
+:root {
+  /* Brand greens */
+  --forest-950: #0b241b;
+  --forest-900: #123529;
+  --forest-850: #16402f;
+  --forest-800: #1a4634;
+  --forest-700: #1f513c;
+  --forest-600: #275e46;
+  --emerald-800: #1e5c43;
+  --emerald-700: #246a4d;
+  --emerald-600: #2c7c5a;
+  --emerald-500: #35946b;
+  --emerald-400: #57aa83;
+  --emerald-300: #8bc8ab;
+  --emerald-200: #bde2d1;
+  --emerald-100: #dff0e8;
+  --emerald-50: #eef6f1;
+
+  /* Neutrals */
+  --charcoal-950: #121c18;
+  --charcoal-900: #18231e;
+  --charcoal-800: #1f2c26;
+  --charcoal-700: #2a3832;
+  --ink: #1b2823;
+  --ink-soft: #3a4a43;
+  --muted: #55675f;
+  --muted-2: #5c6d65;
+  --line: #dde6e1;
+  --line-strong: #c9d7d0;
+  --paper: #ffffff;
+  --canvas: #f5f7f5;
+
+  /* Warm accents */
+  --sand-50: #faf7f1;
+  --sand-100: #f4efe4;
+  --sand-200: #eae1cf;
+  --sand-300: #dccfb4;
+  --gold-700: #7d5c25;
+  --gold-600: #a67c37;
+  --gold-100: #f6ecd7;
+
+  /* Status */
+  --success-700: #1f6b49;
+  --success-600: #237a52;
+  --success-100: #e2f2e9;
+  --danger-700: #8f322b;
+  --danger-600: #a63d34;
+  --danger-100: #f9e7e5;
+  --warning-700: #7d5310;
+  --warning-600: #976616;
+  --warning-100: #f8eeda;
+  --info-700: #2b566b;
+  --info-600: #356b85;
+  --info-100: #e4eef3;
+
+  /* Typography */
+  --font-display: "Fraunces", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+
+  --fs-hero: clamp(2.65rem, 5.1vw, 4.35rem);
+  --fs-h1: clamp(2.2rem, 3.7vw, 3.15rem);
+  --fs-h2: clamp(1.7rem, 2.6vw, 2.25rem);
+  --fs-h3: clamp(1.25rem, 1.7vw, 1.5rem);
+  --fs-body: 0.9875rem;
+  --fs-small: 0.845rem;
+  --fs-micro: 0.72rem;
+
+  /* Radii */
+  --r-xs: 6px;
+  --r-sm: 9px;
+  --r-md: 12px;
+  --r-lg: 16px;
+  --r-xl: 22px;
+  --r-pill: 999px;
+
+  /* Elevation */
+  --shadow-xs: 0 1px 2px rgba(18, 53, 41, 0.05);
+  --shadow-sm: 0 2px 8px -2px rgba(18, 53, 41, 0.08);
+  --shadow-md: 0 14px 34px -18px rgba(18, 53, 41, 0.28);
+  --shadow-lg: 0 32px 70px -32px rgba(11, 36, 27, 0.38);
+  --shadow-inset: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+
+  /* Motion */
+  --ease: cubic-bezier(0.22, 0.61, 0.36, 1);
+  --dur: 0.24s;
+
+  /* Layout */
+  --sidebar-w: 270px;
+  --sidebar-collapsed: 86px;
+  --topbar-h: 70px;
+  --page-max: 1380px;
+  --content-pad: 28px;
+
+  /* Bootstrap bridges */
+  --bs-body-font-family: var(--font-sans);
+  --bs-body-color: var(--ink);
+  --bs-border-color: var(--line);
+  --bs-primary: #2c7c5a;
+  --bs-primary-rgb: 44, 124, 90;
+  --bs-link-color: var(--emerald-700);
+  --bs-link-hover-color: var(--forest-900);
+  --bs-body-bg: var(--paper);
+}
+
+@media (max-width: 991.98px) {
+  :root {
+    --content-pad: 18px;
+    --topbar-h: 64px;
+  }
+}

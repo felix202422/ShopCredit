@@ -1,0 +1,497 @@
+// ---------------------------------------------------------------------------
+// ShopCredit - initial database schema (Phase 1)
+// PostgreSQL + Prisma. All money columns are DECIMAL - never floating point.
+// ---------------------------------------------------------------------------
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------------------
+// Enums
+// ---------------------------------------------------------------------------
+
+enum UserRole {
+  ADMIN
+  SHOP
+  ATTENDANT
+  CUSTOMER
+}
+
+enum UserStatus {
+  ACTIVE
+  INACTIVE
+  SUSPENDED
+}
+
+enum ShopStatus {
+  PENDING
+  ACTIVE
+  SUSPENDED
+}
+
+enum CustomerStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum ApplicationType {
+  GOODS
+  CASH
+}
+
+enum ApplicationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  DISBURSED
+  CANCELLED
+}
+
+enum AccountStatus {
+  ACTIVE
+  PARTIALLY_PAID
+  PAID
+  OVERDUE
+  CANCELLED
+}
+
+enum ScheduleStatus {
+  PENDING
+  PARTIALLY_PAID
+  PAID
+  OVERDUE
+}
+
+enum PaymentMethod {
+  CASH
+  MOBILE
+  BANK
+  CARD
+}
+
+enum NotificationAudience {
+  ADMIN
+  SHOP
+  CUSTOMER
+}
+
+enum NotificationType {
+  INFO
+  SUCCESS
+  WARNING
+  DANGER
+}
+
+enum AuditType {
+  AUTH
+  SHOP
+  CUSTOMER
+  APPLICATION
+  ACCOUNT
+  REPAYMENT
+  USER
+  SETTINGS
+  SYSTEM
+}
+
+// ---------------------------------------------------------------------------
+// Identity
+// ---------------------------------------------------------------------------
+
+model User {
+  id           String     @id @default(cuid())
+  email        String     @unique
+  passwordHash String
+  name         String
+  phone        String?
+  role         UserRole
+  status       UserStatus @default(ACTIVE)
+  lastActiveAt DateTime?
+
+  // Forgot-password workflow (hash only, 15-minute expiry)
+  resetTokenHash      String?    @unique
+  resetTokenExpiresAt DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  ownedShops      Shop[]              @relation("ShopOwner")
+  memberships     ShopMembership[]
+  sessions        Session[]
+  customerProfile Customer?
+  reviewedApps    CreditApplication[] @relation("ApplicationReviewer")
+  issuedAccounts  CreditAccount[]     @relation("AccountIssuer")
+  payments        Payment[]           @relation("PaymentRecorder")
+  receipts        Receipt[]           @relation("ReceiptIssuer")
+  auditLogs       AuditLog[]
+  notifications   Notification[]
+
+  @@index([role, status])
+}
+
+model Session {
+  id        String   @id @default(cuid())
+  tokenHash String   @unique
+  csrfToken String
+  userId    String
+  ip        String?
+  userAgent String?
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+// ---------------------------------------------------------------------------
+// Shops & membership (multi-tenant core)
+// ---------------------------------------------------------------------------
+
+model Shop {
+  id          String     @id @default(cuid())
+  name        String
+  category    String
+  ownerId     String
+  phone       String
+  email       String
+  address     String
+  city        String
+  description String?
+  status      ShopStatus @default(PENDING)
+  rating      Float      @default(0)
+  reviews     Int        @default(0)
+
+  // Credit terms (defaults for applications issued by this shop)
+  defaultRate Decimal @default(12) @db.Decimal(5, 2) // % per annum
+  maxLimit    Decimal @default(0) @db.Decimal(14, 2) // TZS
+  minTerm     Int     @default(1) // months
+  maxTerm     Int     @default(6) // months
+
+  joinedAt  DateTime @default(now())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  owner         User               @relation("ShopOwner", fields: [ownerId], references: [id])
+  memberships   ShopMembership[]
+  customers     Customer[]
+  applications  CreditApplication[]
+  accounts      CreditAccount[]
+  payments      Payment[]
+  receipts      Receipt[]
+  notifications Notification[]
+  auditLogs     AuditLog[]
+  setting       ShopSetting?
+
+  @@index([status])
+}
+
+model ShopMembership {
+  id          String     @id @default(cuid())
+  shopId      String
+  userId      String
+  role        UserRole // SHOP (owner) or ATTENDANT
+  status      UserStatus @default(ACTIVE)
+  permissions Json? // e.g. { "canIssueCredit": true, "canRecordRepayment": true }
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  shop Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([shopId, userId])
+  @@index([userId])
+}
+
+// ---------------------------------------------------------------------------
+// Customers (always scoped to one shop)
+// ---------------------------------------------------------------------------
+
+model Customer {
+  id          String         @id @default(cuid())
+  shopId      String
+  userId      String?        @unique // link to a portal login, if the customer has one
+  name        String
+  phone       String
+  email       String?
+  nationalId  String?
+  address     String?
+  occupation  String?
+  creditLimit Decimal        @default(0) @db.Decimal(14, 2)
+  status      CustomerStatus @default(ACTIVE)
+  notes       String?
+  joinedAt    DateTime       @default(now())
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  shop           Shop             @relation(fields: [shopId], references: [id])
+  user           User?            @relation(fields: [userId], references: [id])
+  applications   CreditApplication[]
+  accounts       CreditAccount[]
+  payments       Payment[]
+  receipts       Receipt[]
+  notifications  Notification[]
+
+  @@index([shopId])
+  @@index([shopId, name])
+}
+
+// ---------------------------------------------------------------------------
+// Credit applications
+// ---------------------------------------------------------------------------
+
+model CreditApplication {
+  id            String            @id @default(cuid())
+  ref           String            @unique // APP-2041
+  shopId        String
+  customerId    String
+  type          ApplicationType
+  amount        Decimal           @db.Decimal(14, 2) // goods: items total, cash: requested amount
+  termMonths    Int
+  interestRate  Decimal           @db.Decimal(5, 2) // % per annum, snapshot at submission
+  purpose       String?
+  channel       String? // "In shop" | "Customer portal"
+  status        ApplicationStatus @default(PENDING)
+  decisionNote  String?
+  reviewedById  String?
+  decidedAt     DateTime?
+  issuedAt      DateTime?
+  dueDate       DateTime?
+  submittedById String? // user who submitted the application
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+
+  shop       Shop                   @relation(fields: [shopId], references: [id])
+  customer   Customer               @relation(fields: [customerId], references: [id])
+  reviewedBy User?                  @relation("ApplicationReviewer", fields: [reviewedById], references: [id])
+  items      CreditApplicationItem[]
+  account    CreditAccount?
+
+  @@index([shopId, status])
+  @@index([customerId])
+}
+
+model CreditApplicationItem {
+  id            String  @id @default(cuid())
+  applicationId String
+  name          String
+  quantity      Int     @default(1)
+  unitPrice     Decimal @db.Decimal(14, 2)
+
+  application CreditApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+  @@index([applicationId])
+}
+
+// ---------------------------------------------------------------------------
+// Credit accounts (created only when credit is actually issued)
+// ---------------------------------------------------------------------------
+
+model CreditAccount {
+  id            String        @id @default(cuid())
+  ref           String        @unique // ACC-3041
+  applicationId String        @unique // one account per approved application
+  shopId        String
+  customerId    String
+  type          ApplicationType
+  principal     Decimal       @db.Decimal(14, 2)
+  interestRate  Decimal       @db.Decimal(5, 2)
+  termMonths    Int
+  totalPayable  Decimal       @db.Decimal(14, 2) // principal + flat interest
+  amountPaid    Decimal       @default(0) @db.Decimal(14, 2)
+  balance       Decimal       @db.Decimal(14, 2) // totalPayable - amountPaid, updated in transactions
+  startDate     DateTime
+  dueDate       DateTime
+  nextDueDate   DateTime?
+  status        AccountStatus @default(ACTIVE)
+  issuedById    String?
+  notes         String?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  application CreditApplication   @relation(fields: [applicationId], references: [id])
+  shop        Shop                @relation(fields: [shopId], references: [id])
+  customer    Customer            @relation(fields: [customerId], references: [id])
+  issuedBy    User?               @relation("AccountIssuer", fields: [issuedById], references: [id])
+  items       CreditItem[]
+  schedule    RepaymentSchedule[]
+  payments    Payment[]
+  receipts    Receipt[]
+
+  @@index([shopId, status])
+  @@index([customerId])
+  @@index([shopId, nextDueDate])
+}
+
+model CreditItem {
+  id        String  @id @default(cuid())
+  accountId String
+  name      String
+  quantity  Int     @default(1)
+  unitPrice Decimal @db.Decimal(14, 2)
+
+  account CreditAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@index([accountId])
+}
+
+model RepaymentSchedule {
+  id          String         @id @default(cuid())
+  accountId   String
+  installment Int // 1..termMonths
+  dueDate     DateTime
+  amountDue   Decimal        @db.Decimal(14, 2)
+  amountPaid  Decimal        @default(0) @db.Decimal(14, 2)
+  status      ScheduleStatus @default(PENDING)
+  paidAt      DateTime?
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  account CreditAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@unique([accountId, installment])
+  @@index([status, dueDate])
+}
+
+// ---------------------------------------------------------------------------
+// Payments, allocations, receipts
+// ---------------------------------------------------------------------------
+
+model Payment {
+  id             String        @id @default(cuid())
+  ref            String        @unique // PAY-6001
+  idempotencyKey String?       @unique // client-supplied key, prevents duplicate repayments
+  accountId      String
+  shopId         String
+  customerId     String
+  amount         Decimal       @db.Decimal(14, 2) // > 0 and <= balance, checked in a transaction
+  method         PaymentMethod
+  note           String?
+  paidAt         DateTime      @default(now())
+  recordedById   String?
+  createdAt      DateTime      @default(now())
+
+  account     CreditAccount      @relation(fields: [accountId], references: [id])
+  shop        Shop               @relation(fields: [shopId], references: [id])
+  customer    Customer           @relation(fields: [customerId], references: [id])
+  recordedBy  User?              @relation("PaymentRecorder", fields: [recordedById], references: [id])
+  allocations PaymentAllocation[]
+  receipt     Receipt?
+
+  @@index([shopId, paidAt])
+  @@index([accountId])
+}
+
+model PaymentAllocation {
+  id               String  @id @default(cuid())
+  paymentId        String
+  accountId        String
+  principalPortion Decimal @db.Decimal(14, 2)
+  interestPortion  Decimal @db.Decimal(14, 2)
+
+  payment Payment @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+
+  @@index([paymentId])
+  @@index([accountId])
+}
+
+model Receipt {
+  id           String        @id @default(cuid())
+  ref          String        @unique // RCT-7001
+  paymentId    String        @unique // one receipt per confirmed payment
+  accountId    String
+  shopId       String
+  customerId   String
+  amount       Decimal       @db.Decimal(14, 2)
+  method       PaymentMethod
+  balanceAfter Decimal       @db.Decimal(14, 2)
+  issuedById   String?
+  issuedAt     DateTime      @default(now())
+
+  payment  Payment       @relation(fields: [paymentId], references: [id])
+  account  CreditAccount @relation(fields: [accountId], references: [id])
+  shop     Shop          @relation(fields: [shopId], references: [id])
+  customer Customer      @relation(fields: [customerId], references: [id])
+  issuedBy User?         @relation("ReceiptIssuer", fields: [issuedById], references: [id])
+
+  @@index([shopId, issuedAt])
+}
+
+// ---------------------------------------------------------------------------
+// Notifications
+// ---------------------------------------------------------------------------
+
+model Notification {
+  id         String             @id @default(cuid())
+  audience   NotificationAudience
+  shopId     String?
+  userId     String?
+  customerId String?
+  title      String
+  body       String
+  type       NotificationType   @default(INFO)
+  icon       String?
+  href       String?
+  read       Boolean            @default(false)
+  createdAt  DateTime           @default(now())
+
+  shop     Shop?     @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  user     User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  customer Customer? @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([audience, shopId, read])
+  @@index([userId, read])
+  @@index([customerId, read])
+}
+
+// ---------------------------------------------------------------------------
+// Settings
+// ---------------------------------------------------------------------------
+
+model PlatformSetting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
+}
+
+model ShopSetting {
+  shopId        String  @id
+  defaultRate   Decimal @default(12) @db.Decimal(5, 2)
+  graceDays     Int     @default(3)
+  autoReminders Boolean @default(true)
+  smsAlerts     Boolean @default(false)
+  emailReceipts Boolean @default(true)
+  maxLimit      Decimal @default(0) @db.Decimal(14, 2)
+  updatedAt     DateTime @updatedAt
+
+  shop Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+}
+
+// ---------------------------------------------------------------------------
+// Audit log
+// ---------------------------------------------------------------------------
+
+model AuditLog {
+  id        String    @id @default(cuid())
+  actorId   String?
+  actorName String
+  actorRole String
+  action    String
+  detail    String?
+  type      AuditType @default(SYSTEM)
+  shopId    String?
+  metadata  Json?
+  createdAt DateTime  @default(now())
+
+  actor User? @relation(fields: [actorId], references: [id])
+  shop  Shop? @relation(fields: [shopId], references: [id])
+
+  @@index([shopId, createdAt])
+  @@index([type, createdAt])
+}

@@ -1,0 +1,368 @@
+# ShopCredit — credit infrastructure for local commerce
+
+[![Node](https://img.shields.io/badge/Node.js-20%2B-339933?logo=node.js&logoColor=white)](https://nodejs.org)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.7-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org)
+[![Express](https://img.shields.io/badge/Express-4-000000?logo=express&logoColor=white)](https://expressjs.com)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-18-4169E1?logo=postgresql&logoColor=white)](https://www.postgresql.org)
+[![Prisma](https://img.shields.io/badge/Prisma-6-2D3748?logo=prisma&logoColor=white)](https://www.prisma.io)
+[![Tests](https://img.shields.io/badge/tests-131%20passed-brightgreen)](backend/README.md)
+
+ShopCredit is a full-stack credit platform for shops in Tanzania. A plain
+HTML/CSS/JavaScript frontend (55 pages, no framework, no bundler) talks to a
+Node.js + TypeScript + Express REST API backed by PostgreSQL through Prisma.
+Goods credit and cash loans are tracked as **separate products end to end**,
+money is stored as exact decimals (never floats), and every shop's data is
+isolated from every other shop at the API level.
+
+```text
+Browser (vanilla ES6, Bootstrap 5.3.3)
+   │  fetch + HTTP-only session cookie + CSRF header
+   ▼
+Express API  /api/v1  (TypeScript, Zod validation, role & tenant guards)
+   ▼
+PostgreSQL   (Prisma ORM, DECIMAL money, audit log, notifications)
+```
+
+---
+
+## 1. User roles — who can do what
+
+ShopCredit has **four roles**. The role decides which console you see, which
+pages exist in your sidebar, and — enforced by the backend, not just hidden in
+the UI — which API calls you are allowed to make.
+
+### 🛡️ Platform administrator (`ADMIN`)
+
+*Console: `admin/dashboard.html` · Demo login: `admin@shopcredit.co.tz`*
+
+Runs the whole marketplace. An admin:
+
+- **Approves, suspends and reactivates shops** — new shops start `pending`
+  and cannot sign in until approved (when "require shop approval" is on).
+- Sees **platform-wide reports**: every shop's performance, category
+  comparisons, aging of outstanding debt across the platform.
+- Reads the **full audit trail** (logins, decisions, repayments, settings
+  changes) and the platform activity feed.
+- Manages **platform settings**: whether new registrations are allowed,
+  whether shops need approval, maintenance mode, default interest rate and
+  credit limits.
+- **Cannot** submit credit applications (that is a shop/customer action) and
+  does not belong to any shop — admin scope is platform-wide, never tenant data
+  by default.
+
+### 🏪 Shop owner (`SHOP`)
+
+*Console: `shop/dashboard.html` · Demo login: `owner@shopcredit.co.tz`*
+
+Runs one or more shops. A shop owner:
+
+- **Registers their shop** (then waits for admin approval) and edits the shop
+  profile, credit terms (interest rate, max limit, min/max term) and
+  preferences.
+- **Manages attendants**: invite staff, tune each attendant's permissions
+  (`canIssueCredit`, `canRecordRepayment`, `canRegisterCustomer`), deactivate
+  or remove them.
+- **Registers customers** for their shop and maintains their records.
+- **Decides on credit applications** — approve or reject (a rejection must
+  include a reason). This is owner-only; attendants can submit but not decide.
+- **Issues approved credit** into a credit account with a repayment schedule,
+  **records repayments**, and views/reprints receipts.
+- Sees their **own shop's dashboard, reports, ledger and notifications** —
+  never another shop's data (the API rejects cross-tenant requests with 403).
+
+### 👤 Attendant (`ATTENDANT`)
+
+*Console: `attendant/dashboard.html` · Demo login: `attendant@shopcredit.co.tz`*
+
+Shop staff working the counter. An attendant:
+
+- **Submits credit applications** for customers of their shop (desk channel),
+  and can cancel ones they submitted while still pending.
+- **Registers customers**, if the owner granted `canRegisterCustomer`.
+- **Records repayments** and **issues credit**, but only if the owner granted
+  `canRecordRepayment` / `canIssueCredit` (the demo attendant has these off to
+  demonstrate the restriction).
+- **Cannot approve or reject applications** — decisions are reserved for the
+  owner. View-only on decisions.
+- Sees only their own shop's data; cannot touch shop settings, staff or
+  profile (owner-only, 403).
+
+### 🧾 Customer (`CUSTOMER`)
+
+*Console: `customer/dashboard.html` · Demo login: `customer@shopcredit.co.tz`*
+
+The end borrower with a portal account. A customer:
+
+- **Registers** a portal account and **applies for credit** at a specific shop
+  — goods credit (itemised) or cash loan, only for their **own** linked
+  customer record.
+- **Tracks their own applications**: sees approved/rejected status and reason,
+  and can withdraw a pending application.
+- **Views their own credit accounts**, repayment schedules, balances and
+  payment history — never anyone else's (customer scope is enforced
+  server-side).
+- **Views and prints their receipts** and reads their notifications.
+- **Cannot** see shop-wide lists, other customers, reports, or approve
+  anything.
+
+### Role comparison
+
+| Capability | Admin | Shop owner | Attendant | Customer |
+|---|:---:|:---:|:---:|:---:|
+| Approve / suspend shops | ✅ | — | — | — |
+| Platform-wide reports & audit trail | ✅ | — | — | — |
+| Platform settings | ✅ | — | — | — |
+| Edit shop profile & credit terms | ✅ | ✅ own shops | — | — |
+| Invite / manage attendants | ✅ | ✅ own shops | — | — |
+| Register shop customers | ✅ | ✅ | ✅ if permitted | — |
+| Submit credit application | — | ✅ (desk) | ✅ (desk) | ✅ (own, portal) |
+| Approve / reject application | ✅ | ✅ own shops | — | — |
+| Issue approved credit | ✅ | ✅ | ✅ if permitted | — |
+| Record repayment | ✅ | ✅ | ✅ if permitted | — |
+| View receipts | all | own shop | own shop | own |
+| View notifications | platform | own shop | own shop | own |
+
+> **How it's enforced:** every API request passes through middleware that
+> resolves the session, role, shop membership and permission flags
+> (`requireRole`, `requireShopAccess`, `requirePermission`). A cross-tenant id
+> in the path returns **403 before the request body is even validated**, so a
+> shop can never read or write another shop's rows by guessing IDs.
+
+---
+
+## 2. Run it
+
+### Prerequisites
+
+- **Node.js 20+** and **PostgreSQL 14+**
+- Python 3 (only for the optional QA static server)
+
+### Step 1 — start the API
+
+```bash
+cd backend
+npm ci
+cp .env.example .env        # Windows: copy .env.example .env
+# edit .env → set DATABASE_URL with your PostgreSQL password
+npm run prisma:push         # create tables
+npm run db:seed             # demo shops, users, applications, accounts
+npm run dev                 # http://127.0.0.1:4000
+```
+
+Health check: `http://127.0.0.1:4000/api/v1/health`
+
+### Step 2 — serve the frontend
+
+```bash
+# from the repository root
+python -m http.server 8000
+# or: npx serve .
+# or the QA server with the CORS origin the backend expects:
+python tools/serve-qa.py 4193
+```
+
+Open the origin listed in the backend's `FRONTEND_ORIGIN` (by default
+`http://127.0.0.1:4193`). The API client defaults to
+`http://<frontend-host>:4000/api/v1`; set `window.SC_API_BASE_URL` before the
+scripts load to point elsewhere.
+
+> Any static server works. A server gives you a clean origin per port, so each
+> new port starts from a fresh dataset. Opening `index.html` directly with
+> `file://` shows the public pages, but authenticated consoles need HTTP + the
+> running API.
+
+---
+
+## 3. Demo accounts
+
+Created by `npm run db:seed`. Shared development-only password: **`shopcredit`**
+
+| Role | Email | Console |
+| --- | --- | --- |
+| Administrator | `admin@shopcredit.co.tz` | `/admin/dashboard.html` |
+| Shop owner | `owner@shopcredit.co.tz` | `/shop/dashboard.html` |
+| Attendant *(permissions restricted)* | `attendant@shopcredit.co.tz` | `/attendant/dashboard.html` |
+| Customer | `customer@shopcredit.co.tz` | `/customer/dashboard.html` |
+
+Additional seeded logins: `grace.bello@shopcredit.co.tz` (second-shop owner),
+`mercy.wanjiku@shopcredit.co.tz` (attendant **without** `canIssueCredit` —
+useful to see permission denials). The login page has one-click sign-in chips.
+
+> These accounts, passwords and the seed data exist **for local development
+> only**. Never seed a production database with them.
+
+---
+
+## 4. The credit lifecycle
+
+1. **Apply** — a customer applies through the portal, or an attendant/owner
+   submits at the desk. The server computes goods totals from item lines,
+   enforces the shop's limit and term range, and snapshots the interest rate.
+2. **Decide** — the shop owner approves, or rejects with a reason. The
+   customer gets an in-app notification; the decision is written to the audit
+   log.
+3. **Issue** — the owner converts an approved application into a credit
+   account in one transaction: items, principal, rate, term, a monthly
+   repayment schedule (last installment absorbs the rounding remainder), and
+   `DISBURSED` status on the application.
+4. **Repay** — staff record a repayment (full, partial or custom). In one
+   transaction the API writes the payment, splits it pro-rata into
+   principal/interest, settles installments earliest-first, updates the
+   balance/status, **issues a numbered receipt**, and notifies both the
+   customer and the shop. Retries with an idempotency key can never double-post.
+5. **Report** — dashboards, monthly trends and aging buckets are computed
+   server-side per role; receipts and statements are printable.
+
+Overdue accounts are flagged automatically from the schedule; account status
+is derived (`ACTIVE → PARTIALLY_PAID → OVERDUE → PAID`), never hand-edited.
+
+---
+
+## 5. What's inside
+
+**Public site (9 pages)** — `index`, `about`, `features`, `how-it-works`,
+`platform-overview`, `contact`, `login`, `register-customer`, `register-shop`.
+
+**Shop owner console (18 pages)** — dashboard, reports, applications,
+application details, credit accounts, credit details, goods credit, cash
+loans, repayments, payment details, overdue accounts, receipts, customers,
+customer details, attendants, shop profile, settings, notifications.
+
+**Customer portal (12 pages)** — dashboard, applications, application details,
+apply for credit, credit accounts, credit details, repayments, receipts, shop
+directory, shop details, notifications, profile.
+
+**Attendant console (5 pages)** — dashboard, issue credit, repayments,
+transactions, customers.
+
+**Platform control (7 pages)** — dashboard, reports, shops, users, activity
+logs, settings, shop details.
+
+### Platform policy switches (Admin → Settings)
+
+| Switch | Effect |
+| --- | --- |
+| Allow new registrations | When off, both public registration forms refuse submissions. |
+| Require shop approval | New shops are created `pending`; the owner cannot sign in until an admin approves. |
+| Maintenance mode | Blocks sign-in for merchants, attendants and customers. Administrators keep access. |
+| Default rate / max credit limit | Seed the terms offered at registration. |
+
+### Shell & interaction details
+
+- Horizontal navbar on public pages; fixed collapsible sidebar on
+  authenticated pages — icon-only with tooltips, persisted, slide-in drawer
+  with overlay on mobile.
+- `Ctrl/⌘ + K` command palette searches every page in your role.
+- Scroll reveal, motion and hover effects all respect
+  `prefers-reduced-motion: reduce`.
+- Responsive from phone to wide desktop; tables scroll instead of breaking.
+
+---
+
+## 6. Project layout
+
+```text
+index.html … register-shop.html    public pages (thin shells)
+login.html                         auth shell
+shop/ customer/ attendant/ admin/  42 authenticated page shells
+assets/css/                        tokens, base, layout, components, pages, print
+assets/js/core/                    config, utils, seed, store, auth, layout, ui,
+                                   flows, api (backend client), analytics
+assets/js/pages/                   public.js, auth-pages.js, app-common.js,
+                                   shop.js, customer.js, attendant.js, admin.js
+assets/img/                        local photography (Unsplash)
+backend/                           Express + Prisma REST API (see backend/README.md)
+tools/                             generate-pages.js, serve-qa.py, asset helpers
+```
+
+**How it fits together.** Each HTML file only declares its `data-page`, title
+and role. On load, `core/layout.js` renders the shell, `core/auth.js` enforces
+the role guard against the server session, and the role script renders the
+page body. `core/api.js` is the single place that talks to `/api/v1`
+(credentials included, CSRF header attached). Shared table, filter, modal,
+export and badge helpers live in `pages/app-common.js`.
+
+To add a page: add it to `core/config.js` navigation, write the render
+function in the role script, add a route entry, then run
+`node tools/generate-pages.js` to create the shell.
+
+---
+
+## 7. Data & security
+
+- The consoles fetch business records from `/api/v1`; **no accounts,
+  applications, payments or credentials are stored in browser LocalStorage**.
+  Only interface preferences (sidebar state, cookie consent) remain
+  client-side.
+- The session is an **HTTP-only cookie** (`shopcredit.sid`, SameSite=Lax,
+  7-day expiry); only its SHA-256 hash exists server-side. Every
+  state-changing request must echo a per-session **CSRF token** and pass an
+  **Origin allow-list**.
+- **Passwords** are hashed with bcrypt; sign-in and auth routes are
+  **rate-limited**.
+- **Money** is `DECIMAL` in PostgreSQL and computed in integer cents — never a
+  floating-point number — and always serialized as a 2-dp string (TZS).
+- **Multi-tenancy** is enforced in middleware: a request naming another
+  shop's id fails closed with 403.
+- `.env` is git-ignored; `.env.example` carries placeholders only.
+- Every sensitive action (login, decision, issuance, repayment, settings)
+  writes an **audit log** row.
+
+Records are Tanzania-based: **+255** phone numbers, Tanzanian regions and
+districts, platform timezone **Africa/Dar es Salaam**, currency formatted with
+`Intl.NumberFormat`.
+
+---
+
+## 8. Testing
+
+```bash
+cd backend
+npm run typecheck    # tsc --noEmit
+npm test             # 131 tests, vitest + Supertest against shopcredit_test
+```
+
+Suites cover auth/sessions/CSRF, shops & multi-tenant isolation, customers &
+permissions, applications & decisions, accounts & repayments (idempotency,
+allocation math), and receipts/notifications/reports. Rate limiting is
+disabled under `NODE_ENV=test`. Live smoke scripts
+(`backend/scripts/smoke-*.mjs`) exercise the same flows against a running
+server and restore the seed afterwards.
+
+---
+
+## 9. Tech notes
+
+- **Vanilla ES6** with classic scripts (no bundler, no framework, no ES
+  modules) so the app runs from `file://` as well as from a server.
+- **Bootstrap 5.3.3**, **Font Awesome 6.5.2**, **Chart.js 4.4.3**,
+  **Fraunces + Inter** from Google Fonts (CDN; local photography in
+  `assets/img/`).
+- Backend: **Node + TypeScript + Express + Prisma + Zod**, server-side
+  sessions, Vitest/Supertest. Full API reference, endpoint table and
+  architecture notes live in [`backend/README.md`](backend/README.md).
+- Design system: forest green / emerald / white / light grey / charcoal,
+  editorial layout, soft elevation, 1px rules instead of heavy borders.
+- Print styles in `assets/css/print.css` — receipts, statements, ledgers and
+  reports are printable; tables export to CSV.
+
+### Photo credits
+
+Photography in `assets/img/` was downloaded from
+[Unsplash](https://unsplash.com) and is used under the Unsplash License.
+Images are referenced locally as CSS backgrounds, so no hotlinking occurs at
+runtime.
+
+---
+
+## 10. Browser support
+
+Current versions of Chrome, Edge, Firefox and Safari. Public pages can be
+opened from `file://`; authenticated consoles require the frontend and API to
+be served over HTTP.
+
+---
+
+## License
+
+All rights reserved. See the repository owner for licensing terms.

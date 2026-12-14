@@ -1,0 +1,27 @@
+{
+  "name": "ShopCredit — Credit infrastructure for local commerce",
+  "short_name": "ShopCredit",
+  "description": "A structured credit ledger for neighbourhood shops: applications, approvals, repayments, receipts and reports in one workspace.",
+  "start_url": "index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0b241b",
+  "theme_color": "#123529",
+  "lang": "en",
+  "categories": ["finance", "business", "productivity"],
+  "icons": [
+    {
+      "src": "assets/img/android-chrome-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "assets/img/android-chrome-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

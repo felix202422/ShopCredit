@@ -1,0 +1,27 @@
+# --- Dependencies & builds ---
+node_modules/
+dist/
+*.tsbuildinfo
+
+# --- Secrets & local environment (never commit) ---
+.env
+.env.*
+!.env.example
+
+# --- Python tooling (tools/*.py helpers) ---
+.venv/
+__pycache__/
+*.pyc
+
+# --- Editors & OS ---
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# --- Logs ---
+*.log
+npm-debug.log*
+
+# --- Local tool runtimes ---
+.github/modernize/

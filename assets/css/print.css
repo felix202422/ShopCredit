@@ -1,0 +1,92 @@
+/* ==========================================================================
+   ShopCredit — print styles (receipts, statements, reports)
+   ========================================================================== */
+
+@media print {
+  @page {
+    margin: 14mm;
+  }
+
+  html, body {
+    background: #fff !important;
+    color: #111 !important;
+    font-size: 10.5pt;
+  }
+
+  .app-sidebar,
+  .app-topbar,
+  .sidebar-overlay,
+  .site-nav,
+  .site-footer,
+  .toast-root,
+  .cmdk-backdrop,
+  .page-head .ph-actions,
+  .no-print,
+  .report-toolbar,
+  .pager,
+  .table-toolbar,
+  .modal,
+  .modal-backdrop {
+    display: none !important;
+  }
+
+  .app-main {
+    margin-left: 0 !important;
+    padding-top: 0 !important;
+    min-height: 0 !important;
+  }
+  .app-content {
+    max-width: none !important;
+    padding: 0 !important;
+  }
+
+  .panel,
+  .report-sheet,
+  .receipt-doc {
+    border: 1px solid #d5d5d5 !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+  }
+
+  .report-sheet { padding: 0 !important; border: 0 !important; }
+
+  .data-table thead th {
+    background: #f1f1f1 !important;
+    color: #333 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .data-table tbody td { background: #fff !important; }
+  .badge-status { border: 1px solid #888 !important; color: #222 !important; background: #fff !important; }
+  .badge-status::before { background: #555 !important; }
+
+  a { color: #111 !important; text-decoration: none !important; }
+
+  .print-only { display: block !important; }
+  .print-hide { display: none !important; }
+
+  .page-break-before { break-before: page; }
+  .avoid-break { break-inside: avoid; }
+
+  /* Standalone receipt printing ------------------------------------------- */
+  body.print-mode > *:not(#print-root) { display: none !important; }
+  body.print-mode #print-root { display: block !important; }
+  #print-root .receipt-doc {
+    width: 80mm;
+    max-width: 100%;
+    border: 0 !important;
+    padding: 4mm !important;
+    font-size: 8.5pt;
+  }
+  #print-root .receipt-head { border-bottom: 2px solid #111; }
+  #print-root .receipt-total { border-top: 2px solid #111; }
+  #print-root .receipt-doc .brand-word { color: #111 !important; }
+  #print-root .receipt-doc .brand-word em { color: #111 !important; }
+
+  /* Charts generally do not print cleanly from canvas */
+  .chart-wrap { display: none !important; }
+  .print-chart-fallback { display: block !important; }
+}
+
+#print-root { display: none; }
+.print-only { display: none; }
