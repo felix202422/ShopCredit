@@ -40,6 +40,9 @@
   <link rel="stylesheet" href="../assets/css/pages.css">
   <link rel="stylesheet" href="../assets/css/app.css">
   <link rel="stylesheet" href="../assets/css/print.css">
+  <!-- Blocking (not defer): raises the page-transition overlay before this
+       page's first paint, so navigation never shows a blank frame. -->
+  <script src="../assets/js/core/page-loader.js"></script>
 </head>
 <body class="app-body" data-role="customer" data-page="shops" data-title="Available shops">
   <a class="skip-link" href="#app-content">Skip to content</a>
