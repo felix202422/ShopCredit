@@ -1402,14 +1402,36 @@
       btn.disabled = true;
       btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>Sending…';
 
-      window.setTimeout(function () {
-        try {
+      var payload = {
+        name: document.getElementById("c-name").value.trim(),
+        email: document.getElementById("c-email").value.trim(),
+        role: document.getElementById("c-role").value,
+        topic: document.getElementById("c-topic").value,
+        message: document.getElementById("c-message").value.trim()
+      };
+
+      SC.api.request("/contact", { method: "POST", body: payload })
+        .then(function () {
           window.location.href = "thank-you.html?from=contact";
-        } catch (err) {
+        })
+        .catch(function (error) {
           btn.disabled = false;
           btn.innerHTML = btnOriginal;
-        }
-      }, 700);
+          var summary = form.querySelector("[data-form-errors]");
+          if (!summary) {
+            summary = document.createElement("div");
+            summary.setAttribute("data-form-errors", "");
+            summary.setAttribute("role", "alert");
+            form.insertAdjacentElement("afterbegin", summary);
+          }
+          summary.hidden = false;
+          summary.innerHTML =
+            '<i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i>' +
+            "<div><strong>Message not sent.</strong><span>" +
+            SC.escape(error.message || "Please try again in a moment.") +
+            "</span></div>";
+          summary.scrollIntoView({ block: "nearest" });
+        });
     });
   }
 

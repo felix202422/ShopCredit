@@ -30,3 +30,6 @@ process.env.DATABASE_URL = resolveTestDatabaseUrl();
 process.env.FRONTEND_ORIGIN = "http://127.0.0.1:4193";
 process.env.SESSION_TTL_HOURS = "168";
 process.env.RESET_TOKEN_TTL_MINUTES = "15";
+// The forgot-password suite completes the flow without an email provider:
+// it needs the dev echo of the reset token (never available in production).
+process.env.DEV_RESET_TOKENS = "true";

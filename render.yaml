@@ -1,0 +1,46 @@
+# ShopCredit on Render: ONE web service - the Express API also serves the
+# static frontend, so the site and API share a single origin (required for the
+# SameSite=Lax session cookie; a split-domain setup would break sign-in).
+# Docs: see README "Deployment" section.
+
+services:
+  - type: web
+    name: shopcredit-api
+    runtime: node
+    rootDir: backend
+    plan: free
+
+    buildCommand: npm ci && npx prisma generate && npm run build
+    # migrate deploy is idempotent; it applies 0001_init on a fresh database.
+    # The static frontend is served by the app itself (repo root is checked out
+    # next to backend/, and staticFrontend.ts serves index.html + assets/).
+    startCommand: npx prisma migrate deploy && node dist/server.js
+
+    healthCheckPath: /api/v1/health
+    autoDeploy: true
+
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 10000
+      - key: DATABASE_URL
+        fromDatabase:
+          name: shopcredit-db
+          property: connectionString
+      # Same origin as the site: requests from the page are same-origin, so this
+      # only needs to list the public URL(s) for CORS in mixed setups.
+      - key: FRONTEND_ORIGIN
+        sync: false # set to this service's public URL, e.g. https://shopcredit-api.onrender.com
+      - key: SESSION_TTL_HOURS
+        value: "168"
+      - key: RESET_TOKEN_TTL_MINUTES
+        value: "15"
+      # DEV_RESET_TOKENS intentionally absent: production forces it off.
+
+  # --------------------------------------------------------------- database
+  - type: postgres
+    name: shopcredit-db
+    plan: free
+    databaseName: shopcredit
+    postgresVersion: 16

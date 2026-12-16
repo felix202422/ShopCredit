@@ -236,6 +236,7 @@ async function main() {
   const after = sql(
     `DELETE FROM "Notification" WHERE href LIKE '%${goodsId}%' OR href LIKE '%${cashId}%' OR href LIKE '%${portal.body.application.id}%';` +
       `DELETE FROM "AuditLog" WHERE action LIKE '%${smokeRefs[0]}%' OR action LIKE '%${smokeRefs[1]}%' OR action LIKE '%${smokeRefs[2]}%';` +
+      `DELETE FROM "CreditApplicationItem" WHERE "applicationId" IN (${idList});` + // children are Restrict
       `DELETE FROM "CreditApplication" WHERE id IN (${idList});` +
       "SELECT count(*) FROM \"CreditApplication\";"
   );

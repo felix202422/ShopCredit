@@ -347,6 +347,38 @@ export async function issueApplication(id: string, input: IssueInput, req: Reque
   const totalCents = principalCents + interestCents;
   if (totalCents <= 0) throw new HttpError(400, "Enter the value of the credit you need.");
 
+  // Credit-limit re-check at disbursement: the limit may have been lowered or
+  // the customer may have taken on other credit since submission. This
+  // application is still APPROVED here, so it is already inside `committed`.
+  const customer = await prisma.customer.findUnique({
+    where: { id: app.customerId },
+    select: { creditLimit: true }
+  });
+  const limitCents = customer ? Math.round(Number(customer.creditLimit) * 100) : 0;
+  if (customer && limitCents > 0) {
+    const [open, committed] = await Promise.all([
+      prisma.creditAccount.aggregate({
+        where: { customerId: app.customerId, status: { not: "PAID" } },
+        _sum: { balance: true }
+      }),
+      prisma.creditApplication.aggregate({
+        where: { customerId: app.customerId, status: { in: ["PENDING", "APPROVED"] } },
+        _sum: { amount: true }
+      })
+    ]);
+    const exposureCents =
+      Math.round(Number(open._sum.balance ?? 0) * 100) +
+      Math.round(Number(committed._sum.amount ?? 0) * 100);
+    if (exposureCents > limitCents) {
+      throw new HttpError(
+        400,
+        `Issuing ${money(app.amount)} would take this customer to ${money(exposureCents / 100)} against a credit limit of ${money(
+          customer.creditLimit
+        )}.`
+      );
+    }
+  }
+
   const startDate = new Date();
   const dueDate = addMonths(startDate, term);
   const monthlyCents = Math.round(totalCents / term);
@@ -408,6 +440,13 @@ export async function issueApplication(id: string, input: IssueInput, req: Reque
       const isRefCollision =
         err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002";
       if (!isRefCollision) throw err;
+      const target = String(err.meta?.target ?? "");
+      if (target.includes("applicationId")) {
+        // A concurrent issue of the SAME application won the race - one
+        // account per application, so surface it as a clean conflict.
+        throw new HttpError(409, "This application has already been issued.");
+      }
+      // Otherwise it was an ACC- ref collision: retry with the next ref.
     }
   }
   if (!created || !updatedApp) throw lastError;
@@ -508,6 +547,14 @@ export async function recordPayment(id: string, input: RecordPaymentInput, req: 
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
       result = await prisma.$transaction(async (tx) => {
+        // Row lock: concurrent repayments on the same account serialise here,
+        // so the balance re-read below can't race another writer (the audit's
+        // read-then-write double-spend).
+        const locked = await tx.$queryRaw<Array<{ id: string }>>`
+          SELECT id FROM "CreditAccount" WHERE id = ${id} FOR UPDATE
+        `;
+        if (locked.length === 0) throw new HttpError(404, "Credit account not found.");
+
         // Re-read inside the transaction: balance may have moved.
         const fresh = await tx.creditAccount.findUniqueOrThrow({
           where: { id },
@@ -715,6 +762,58 @@ export async function recordPayment(id: string, input: RecordPaymentInput, req: 
   });
 
   return { payment: paymentShape(done.payment), account: accountShape(done.account), duplicate: false };
+}
+
+/* ------------------------------------------------------------- reminders */
+
+/**
+ * Sends an in-app payment reminder for the next unpaid installment. Honours
+ * the customer's notification preference when they have a portal login.
+ */
+export async function sendReminder(id: string, req: Request) {
+  const account = await loadScopedAccount(id, req); // scope BEFORE validation
+  if (!req.auth) throw new HttpError(401, "Sign in to continue.");
+  if (account.status === "PAID") {
+    throw new HttpError(400, "This account is already settled - no reminder needed.");
+  }
+
+  const customer = await prisma.customer.findUnique({
+    where: { id: account.customerId },
+    include: { user: { select: { name: true, notificationsEnabled: true } } }
+  });
+  if (customer?.user && !customer.user.notificationsEnabled) {
+    throw new HttpError(400, `${customer.name} has turned off in-app notifications.`);
+  }
+
+  const next = account.schedule.find((s) => s.status !== "PAID") ?? null;
+  const dueLabel = next
+    ? `Installment ${next.installment} of ${money(next.amountDue)} is due on ${next.dueDate.toDateString()}.`
+    : `A balance of ${money(account.balance)} is outstanding.`;
+
+  const notification = await prisma.notification.create({
+    data: {
+      audience: "CUSTOMER",
+      customerId: account.customerId,
+      shopId: account.shopId,
+      title: "Payment reminder",
+      body: `${account.ref}: ${dueLabel} Please plan your repayment.`,
+      type: "WARNING",
+      icon: "fa-bell",
+      href: `customer/credit-details.html?id=${account.id}`
+    }
+  });
+
+  await audit({
+    actorId: req.auth.user.id,
+    actorName: req.auth.user.name,
+    actorRole: req.auth.user.role,
+    action: "Sent payment reminder",
+    detail: `Reminder for ${account.ref} sent to ${customer?.name ?? "customer"}.`,
+    type: "ACCOUNT",
+    shopId: account.shopId
+  });
+
+  return { ok: true as const, notification: { id: notification.id, title: notification.title } };
 }
 
 /* ---------------------------------------------------------- payments list */

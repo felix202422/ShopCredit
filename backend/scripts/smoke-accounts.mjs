@@ -300,7 +300,9 @@ async function main() {
       `DELETE FROM "PaymentAllocation" WHERE "accountId" = '${acc.id}';` +
       `DELETE FROM "Payment" WHERE "accountId" = '${acc.id}';` +
       `DELETE FROM "CreditItem" WHERE "accountId" = '${acc.id}';` +
+      `DELETE FROM "RepaymentSchedule" WHERE "accountId" = '${acc.id}';` + // children are Restrict
       `DELETE FROM "CreditAccount" WHERE id = '${acc.id}';` +
+      `DELETE FROM "CreditApplicationItem" WHERE "applicationId" = '${appId}';` +
       `DELETE FROM "CreditApplication" WHERE id = '${appId}';` +
       `SELECT (SELECT count(*) FROM "CreditAccount") || '|' || (SELECT count(*) FROM "Payment") || '|' || (SELECT count(*) FROM "CreditApplication") || '|' || (SELECT count(*) FROM "Receipt") || '|' || (SELECT count(*) FROM "Notification") || '|' || (SELECT count(*) FROM "AuditLog" WHERE "type" IN ('ACCOUNT','REPAYMENT'));`
   );

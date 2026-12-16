@@ -287,10 +287,41 @@ export async function submitApplication(input: SubmitApplicationInput, req: Requ
     const cents = Math.round(Number(input.amount) * 100);
     if (cents <= 0) throw new HttpError(400, "Enter the value of the credit you need.");
     amount = (cents / 100).toFixed(2);
-    if (cents > Math.round(Number(shop.maxLimit) * 100)) {
+  }
+
+  // Shop ceiling applies to BOTH channels (goods credit used to slip past it).
+  const amountCents = Math.round(Number(amount) * 100);
+  if (amountCents > Math.round(Number(shop.maxLimit) * 100)) {
+    throw new HttpError(
+      400,
+      `Requested amount is above this shop's maximum of ${money(shop.maxLimit)}.`
+    );
+  }
+
+  // Customer credit limit (0 = no limit set): this request plus everything
+  // already open or committed for the customer must fit inside it.
+  const limitCents = Math.round(Number(customer.creditLimit) * 100);
+  if (limitCents > 0) {
+    const [open, committed] = await Promise.all([
+      prisma.creditAccount.aggregate({
+        where: { customerId, status: { not: "PAID" } },
+        _sum: { balance: true }
+      }),
+      prisma.creditApplication.aggregate({
+        where: { customerId, status: { in: ["PENDING", "APPROVED"] } },
+        _sum: { amount: true }
+      })
+    ]);
+    const exposureCents =
+      Math.round(Number(open._sum.balance ?? 0) * 100) +
+      Math.round(Number(committed._sum.amount ?? 0) * 100) +
+      amountCents;
+    if (exposureCents > limitCents) {
       throw new HttpError(
         400,
-        `Requested amount is above this shop's maximum of ${money(shop.maxLimit)}.`
+        `This request would put ${customer.name} at ${money(exposureCents / 100)} against a credit limit of ${money(
+          customer.creditLimit
+        )}.`
       );
     }
   }

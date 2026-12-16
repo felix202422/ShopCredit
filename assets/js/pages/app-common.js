@@ -211,7 +211,27 @@
       var action = trigger.getAttribute("data-account-action");
       event.preventDefault();
       if (action === "save-details") {
-        SC.ui.toast("Details not saved", "The backend does not yet provide a self-service profile update endpoint.", "error");
+        var name = document.getElementById("acct-name").value.trim();
+        var phone = document.getElementById("acct-phone").value.trim();
+        var email = document.getElementById("acct-email").value.trim().toLowerCase();
+        if (name.length < 2) {
+          SC.ui.toast("Details not saved", "Enter your full name.", "error");
+          return;
+        }
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
+          SC.ui.toast("Details not saved", "Enter a valid email address.", "error");
+          return;
+        }
+        SC.api.request("/auth/me", {
+          method: "PATCH",
+          body: { name: name, phone: phone, email: email }
+        }).then(function (result) {
+          var current = SC.auth.user() || {};
+          SC.auth.startSession(Object.assign({}, current, result.user), false);
+          SC.ui.toast("Details saved", "Your contact details are up to date.", "success");
+        }).catch(function (error) {
+          SC.ui.toast("Details not saved", error.message, "error");
+        });
       } else if (action === "change-password") {
         var current = document.getElementById("acct-password-current").value;
         var next = document.getElementById("acct-password-new").value;
@@ -236,7 +256,18 @@
           });
         }
       } else if (action === "save-notifications") {
-        SC.ui.toast("Preference not saved", "The backend does not yet provide a notification preference endpoint.", "error");
+        var enabled = document.getElementById("acct-notifications").checked;
+        SC.api.request("/auth/me", {
+          method: "PATCH",
+          body: { notificationsEnabled: enabled }
+        }).then(function (result) {
+          var current = SC.auth.user() || {};
+          SC.auth.startSession(Object.assign({}, current, result.user), false);
+          SC.ui.toast("Preference saved",
+            enabled ? "In-app notifications are on." : "New in-app notifications are paused.", "success");
+        }).catch(function (error) {
+          SC.ui.toast("Preference not saved", error.message, "error");
+        });
       }
     });
   };
@@ -839,7 +870,7 @@
         '<div class="col-sm-6"><label class="form-label" for="na-name">Full name <span class="req">*</span></label><input class="form-control" id="na-name" placeholder="Grace Njeri"></div>' +
         '<div class="col-sm-6"><label class="form-label" for="na-email">Email <span class="req">*</span></label><input class="form-control" id="na-email" type="email" placeholder="grace@yourshop.co.tz"></div>' +
         '<div class="col-sm-6"><label class="form-label" for="na-phone">Phone</label><input class="form-control" id="na-phone" type="tel" placeholder="+255 784 031 117"></div>' +
-        '<div class="col-sm-6"><label class="form-label" for="na-password">Temporary password</label><input class="form-control" id="na-password" type="text" value="' + SC.DEFAULT_PASSWORD + '"></div>' +
+        '<div class="col-sm-6"><label class="form-label" for="na-password">Password <span class="req">*</span></label><input class="form-control" id="na-password" type="password" autocomplete="new-password" placeholder="At least 8 characters"><div class="form-text">Share it securely - the attendant can change it from their profile.</div></div>' +
         "</div>" +
         '<div class="callout info mt-3">' + app.icon("fa-circle-info") +
         "<div>Attendants can issue approved credit and record repayments. They cannot change shop terms or delete records.</div></div>",

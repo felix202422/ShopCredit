@@ -114,6 +114,10 @@ model User {
   status       UserStatus @default(ACTIVE)
   lastActiveAt DateTime?
 
+  // Self-service preference: when false the API stops delivering new
+  // in-app notifications to this user (existing ones stay visible).
+  notificationsEnabled Boolean @default(true)
+
   // Forgot-password workflow (hash only, 15-minute expiry)
   resetTokenHash      String?    @unique
   resetTokenExpiresAt DateTime?
@@ -126,6 +130,7 @@ model User {
   sessions        Session[]
   customerProfile Customer?
   reviewedApps    CreditApplication[] @relation("ApplicationReviewer")
+  submittedApps   CreditApplication[] @relation("ApplicationSubmitter")
   issuedAccounts  CreditAccount[]     @relation("AccountIssuer")
   payments        Payment[]           @relation("PaymentRecorder")
   receipts        Receipt[]           @relation("ReceiptIssuer")
@@ -238,6 +243,7 @@ model Customer {
   receipts       Receipt[]
   notifications  Notification[]
 
+  @@unique([shopId, phone]) // one record per phone number per shop (DB backstop for the app check)
   @@index([shopId])
   @@index([shopId, name])
 }
@@ -270,6 +276,7 @@ model CreditApplication {
   shop       Shop                   @relation(fields: [shopId], references: [id])
   customer   Customer               @relation(fields: [customerId], references: [id])
   reviewedBy User?                  @relation("ApplicationReviewer", fields: [reviewedById], references: [id])
+  submittedBy User?                 @relation("ApplicationSubmitter", fields: [submittedById], references: [id])
   items      CreditApplicationItem[]
   account    CreditAccount?
 
@@ -284,7 +291,7 @@ model CreditApplicationItem {
   quantity      Int     @default(1)
   unitPrice     Decimal @db.Decimal(14, 2)
 
-  application CreditApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  application CreditApplication @relation(fields: [applicationId], references: [id], onDelete: Restrict)
 
   @@index([applicationId])
 }
@@ -323,6 +330,7 @@ model CreditAccount {
   schedule    RepaymentSchedule[]
   payments    Payment[]
   receipts    Receipt[]
+  allocations PaymentAllocation[]
 
   @@index([shopId, status])
   @@index([customerId])
@@ -336,7 +344,7 @@ model CreditItem {
   quantity  Int     @default(1)
   unitPrice Decimal @db.Decimal(14, 2)
 
-  account CreditAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  account CreditAccount @relation(fields: [accountId], references: [id], onDelete: Restrict)
 
   @@index([accountId])
 }
@@ -353,7 +361,7 @@ model RepaymentSchedule {
   createdAt   DateTime       @default(now())
   updatedAt   DateTime       @updatedAt
 
-  account CreditAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  account CreditAccount @relation(fields: [accountId], references: [id], onDelete: Restrict)
 
   @@unique([accountId, installment])
   @@index([status, dueDate])
@@ -395,7 +403,8 @@ model PaymentAllocation {
   principalPortion Decimal @db.Decimal(14, 2)
   interestPortion  Decimal @db.Decimal(14, 2)
 
-  payment Payment @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  payment Payment     @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  account CreditAccount @relation(fields: [accountId], references: [id])
 
   @@index([paymentId])
   @@index([accountId])
@@ -494,4 +503,22 @@ model AuditLog {
 
   @@index([shopId, createdAt])
   @@index([type, createdAt])
+}
+
+// ---------------------------------------------------------------------------
+// Contact form submissions (public marketing site)
+// ---------------------------------------------------------------------------
+
+model ContactMessage {
+  id        String   @id @default(cuid())
+  name      String
+  email     String
+  role      String? // "Shop owner" | "Customer" | "Attendant" | ...
+  topic     String?
+  message   String
+  ip        String? // abuse tracing, rate-limited at the API edge
+  handledAt DateTime?
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
 }

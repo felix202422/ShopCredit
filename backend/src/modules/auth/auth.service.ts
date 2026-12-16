@@ -11,7 +11,8 @@ import {
   LoginInput,
   RegisterCustomerInput,
   RegisterShopInput,
-  ResetPasswordInput
+  ResetPasswordInput,
+  UpdateProfileInput
 } from "./auth.schemas";
 
 /** Service-level failure carrying an HTTP status (handled centrally). */
@@ -28,6 +29,7 @@ function publicUser(user: {
   role: string;
   status: string;
   createdAt: Date;
+  notificationsEnabled?: boolean;
 }) {
   return {
     id: user.id,
@@ -36,7 +38,8 @@ function publicUser(user: {
     phone: user.phone,
     role: user.role,
     status: user.status,
-    createdAt: user.createdAt
+    createdAt: user.createdAt,
+    notificationsEnabled: user.notificationsEnabled ?? true
   };
 }
 
@@ -83,10 +86,46 @@ export async function login(input: LoginInput, req: Request, res: Response) {
   if (!user) throw invalid;
 
   const ok = await verifyPassword(input.password, user.passwordHash);
-  if (!ok) throw invalid;
+  if (!ok) {
+    // Record the attempt against the account so brute force shows up in the
+    // audit trail (the response stays deliberately generic).
+    await audit({
+      actorId: user.id,
+      actorName: user.name,
+      actorRole: user.role,
+      action: "Failed sign-in",
+      detail: `Incorrect password from ${req.ip ?? "unknown"}.`,
+      type: "AUTH"
+    });
+    throw invalid;
+  }
 
   if (user.status !== "ACTIVE") {
+    await audit({
+      actorId: user.id,
+      actorName: user.name,
+      actorRole: user.role,
+      action: "Blocked sign-in",
+      detail: `Account status ${user.status} from ${req.ip ?? "unknown"}.`,
+      type: "AUTH"
+    });
     throw new ServiceError(403, "This account is not active. Contact the shop or platform administrator.");
+  }
+
+  // Maintenance mode blocks every non-administrator sign-in; administrators
+  // keep access so the setting can be lifted again (matches the settings screen).
+  const platform = await prisma.platformSetting.findUnique({ where: { key: "platform" } });
+  const platformValue = (platform?.value ?? {}) as Record<string, unknown>;
+  if (platformValue.maintenanceMode === true && user.role !== "ADMIN") {
+    await audit({
+      actorId: user.id,
+      actorName: user.name,
+      actorRole: user.role,
+      action: "Blocked sign-in",
+      detail: `Platform maintenance from ${req.ip ?? "unknown"}.`,
+      type: "AUTH"
+    });
+    throw new ServiceError(503, "ShopCredit is in maintenance. Please try again shortly.");
   }
 
   const { csrfToken } = await createSession(user.id, req, res);
@@ -313,9 +352,10 @@ export async function forgotPassword(email: string): Promise<{ ok: true; devToke
     detail: "A 15-minute reset token was issued."
   });
 
-  // No email service in v1: outside production the token is returned so the
-  // flow can be completed. Production requires an email provider (Phase 8+).
-  if (!env.isProd) return { ok: true, devToken: token };
+  // No email service in v1: the token is only echoed back when DEV_RESET_TOKENS
+  // is explicitly enabled (local development / tests). Production always answers
+  // the same neutral way - delivery needs an email provider (Phase 8+).
+  if (env.devResetTokens) return { ok: true, devToken: token };
   return { ok: true };
 }
 
@@ -373,4 +413,62 @@ export async function me(userId: string) {
     })),
     customerId: user.customerProfile?.id ?? null
   };
+}
+
+/* -------------------------------------------------------- profile edits */
+
+/** Self-service profile update: contact details + notification preference. */
+export async function updateProfile(userId: string, input: UpdateProfileInput) {
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+  if (!user) throw new ServiceError(401, "Sign in to continue.");
+
+  const data: {
+    name?: string;
+    phone?: string | null;
+    email?: string;
+    notificationsEnabled?: boolean;
+  } = {};
+  const changed: string[] = [];
+
+  if (input.name !== undefined && input.name !== user.name) {
+    data.name = input.name;
+    changed.push("name");
+  }
+  if (input.phone !== undefined) {
+    const phone = input.phone === "" ? null : input.phone;
+    if (phone !== user.phone) {
+      data.phone = phone;
+      changed.push("phone");
+    }
+  }
+  if (input.email !== undefined && input.email !== user.email) {
+    const existing = await prisma.user.findUnique({ where: { email: input.email } });
+    if (existing && existing.id !== userId) {
+      throw new ServiceError(409, "That email address is already in use.");
+    }
+    data.email = input.email;
+    changed.push("email");
+  }
+  if (
+    input.notificationsEnabled !== undefined &&
+    input.notificationsEnabled !== user.notificationsEnabled
+  ) {
+    data.notificationsEnabled = input.notificationsEnabled;
+    changed.push("notification preference");
+  }
+
+  if (Object.keys(data).length === 0) return { user: publicUser(user) };
+
+  const updated = await prisma.user.update({ where: { id: userId }, data });
+
+  await audit({
+    actorId: user.id,
+    actorName: updated.name,
+    actorRole: user.role,
+    action: "Updated profile",
+    detail: `Changed ${changed.join(", ")}.`,
+    type: "USER"
+  });
+
+  return { user: publicUser(updated) };
 }

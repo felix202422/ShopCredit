@@ -141,10 +141,6 @@
     return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(value || "").trim());
   }
 
-  function emailTaken(email) {
-    return false;
-  }
-
   function redirectFor(user) {
     var home = SC.auth.homeFor(user.role);
     var next = SC.param("next");
@@ -190,6 +186,116 @@
     });
   }
 
+  /* ------------------------------------------------------- forgot password */
+
+  function openForgotPassword() {
+    var token = "";
+    SC.ui.modal({
+      title: "Reset your password",
+      size: "sm",
+      body:
+        '<div id="fp-request">' +
+        '<p class="text-small text-muted-2 mb-3">Enter your account email and we will send a reset link that expires in 15 minutes.</p>' +
+        '<label class="form-label" for="fp-email">Email address <span class="req">*</span></label>' +
+        '<input class="form-control" id="fp-email" type="email" autocomplete="email" placeholder="you@gmail.com">' +
+        '<div id="fp-error" class="mt-2" hidden></div>' +
+        '<button class="btn btn-brand btn-sm w-100 mt-3" type="button" id="fp-send">Send reset link</button>' +
+        "</div>" +
+        '<div id="fp-sent" hidden>' +
+        '<div id="fp-note" class="mb-3"></div>' +
+        '<div id="fp-form" hidden>' +
+        '<label class="form-label" for="fp-password">New password <span class="req">*</span></label>' +
+        '<input class="form-control" id="fp-password" type="password" autocomplete="new-password" placeholder="At least 8 characters">' +
+        '<label class="form-label mt-3" for="fp-confirm">Confirm new password <span class="req">*</span></label>' +
+        '<input class="form-control" id="fp-confirm" type="password" autocomplete="new-password">' +
+        '<div id="fp-error2" class="mt-2" hidden></div>' +
+        '<button class="btn btn-brand btn-sm w-100 mt-3" type="button" id="fp-save">Set new password</button>' +
+        "</div>" +
+        "</div>",
+      footer: '<button class="btn btn-outline-brand btn-sm" type="button" data-bs-dismiss="modal">Close</button>',
+      onShown: function (m) {
+        var el = m.el;
+
+        el.querySelector("#fp-send").addEventListener("click", function (event) {
+          var email = el.querySelector("#fp-email").value.trim().toLowerCase();
+          var errBox = el.querySelector("#fp-error");
+          errBox.hidden = true;
+          if (!safeEmail(email)) {
+            errBox.hidden = false;
+            errBox.innerHTML = SC.ui.callout("Enter a valid email address.", "danger");
+            return;
+          }
+          var btn = event.currentTarget;
+          busy(btn, "Sending…");
+          SC.api.request("/auth/forgot-password", { method: "POST", body: { email: email } })
+            .then(function (res) {
+              token = (res && res.devToken) || "";
+              el.querySelector("#fp-request").hidden = true;
+              el.querySelector("#fp-sent").hidden = false;
+              var note = el.querySelector("#fp-note");
+              if (token) {
+                // Dev/test echo of the token (DEV_RESET_TOKENS): no mail provider.
+                note.innerHTML = SC.ui.callout(
+                  "Development mode: the API returned the reset token, so no email is needed. Choose a new password to continue.",
+                  "info"
+                );
+                el.querySelector("#fp-form").hidden = false;
+                el.querySelector("#fp-password").focus();
+              } else {
+                note.innerHTML = SC.ui.callout(
+                  "If an account exists for <strong>" + SC.escape(email) +
+                  "</strong>, a reset link is on its way. It expires in 15 minutes - check your spam folder if you do not see it.",
+                  "success"
+                );
+              }
+            })
+            .catch(function (error) {
+              btn.disabled = false;
+              btn.innerHTML = btn.dataset.original;
+              errBox.hidden = false;
+              errBox.innerHTML = SC.ui.callout(SC.escape(error.message), "danger");
+            });
+        });
+
+        var save = el.querySelector("#fp-save");
+        if (save) {
+          save.addEventListener("click", function (event) {
+            var password = el.querySelector("#fp-password").value;
+            var confirm = el.querySelector("#fp-confirm").value;
+            var errBox = el.querySelector("#fp-error2");
+            errBox.hidden = true;
+            if (password.length < 8 || !/[a-zA-Z]/.test(password)) {
+              errBox.hidden = false;
+              errBox.innerHTML = SC.ui.callout("Use at least 8 characters including a letter.", "danger");
+              return;
+            }
+            if (password !== confirm) {
+              errBox.hidden = false;
+              errBox.innerHTML = SC.ui.callout("Passwords do not match.", "danger");
+              return;
+            }
+            var btn = event.currentTarget;
+            busy(btn, "Saving…");
+            SC.api.request("/auth/reset-password", {
+              method: "POST",
+              body: { token: token, newPassword: password }
+            })
+              .then(function () {
+                SC.ui.toast("Password updated", "Sign in with your new password.", "success");
+                m.hide();
+              })
+              .catch(function (error) {
+                btn.disabled = false;
+                btn.innerHTML = btn.dataset.original;
+                errBox.hidden = false;
+                errBox.innerHTML = SC.ui.callout(SC.escape(error.message), "danger");
+              });
+          });
+        }
+      }
+    });
+  }
+
   /* -------------------------------------------------------------------- login */
 
   function renderLogin() {
@@ -218,8 +324,7 @@
       '<div class="invalid-feedback" data-feedback-for="login-password"></div>' +
       "</div>" +
       '<div class="d-flex align-items-center justify-content-between my-3">' +
-      '<div class="form-check mb-0"><input class="form-check-input" type="checkbox" id="login-remember" checked>' +
-      '<label class="form-check-label" for="login-remember">Keep me signed in</label></div>' +
+      '<span class="text-micro text-faint">This device stays signed in for 7 days</span>' +
       '<span class="text-micro text-faint">Protected session</span>' +
       "</div>" +
       '<button class="btn btn-brand btn-lg w-100" type="submit" id="login-submit">' +
@@ -235,16 +340,7 @@
     bindFieldClearing(form);
 
     document.getElementById("forgot-password").addEventListener("click", function () {
-      SC.ui.modal({
-        title: "Account password",
-        size: "sm",
-        body: SC.ui.callout(
-          "Every platform account uses the password <strong class=\"mono\">" +
-          SC.DEFAULT_PASSWORD + "</strong>. Registration creates a new account with the password you choose.",
-          "info"
-        ),
-        footer: '<button class="btn btn-brand btn-sm" type="button" data-bs-dismiss="modal">Got it</button>'
-      });
+      openForgotPassword();
     });
 
     form.addEventListener("submit", function (e) {
@@ -351,7 +447,6 @@
       if (!city) { setFieldError("sr-city", "Enter your city."); ok = false; }
       if (!email) { setFieldError("sr-email", "Enter a business email address."); ok = false; }
       else if (!safeEmail(email)) { setFieldError("sr-email", "Enter a valid email address."); ok = false; }
-      else if (emailTaken(email)) { setFieldError("sr-email", "An account with this email already exists. Sign in instead."); ok = false; }
       if (!phone) { setFieldError("sr-phone", "Enter a contact phone number."); ok = false; }
       if (!address) { setFieldError("sr-address", "Enter your shop's street address."); ok = false; }
       if (!password) { setFieldError("sr-password", "Choose a password."); ok = false; }
@@ -454,7 +549,6 @@
       if (!phone) { setFieldError("cr-phone", "Enter a phone number."); ok = false; }
       if (!email) { setFieldError("cr-email", "Enter your email address."); ok = false; }
       else if (!safeEmail(email)) { setFieldError("cr-email", "Enter a valid email address."); ok = false; }
-      else if (emailTaken(email)) { setFieldError("cr-email", "An account with this email already exists. Sign in instead."); ok = false; }
       if (!address) { setFieldError("cr-address", "Enter your home address."); ok = false; }
       if (!occupation) { setFieldError("cr-occupation", "Tell us how you earn a living."); ok = false; }
       if (!password) { setFieldError("cr-password", "Choose a password."); ok = false; }

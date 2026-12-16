@@ -178,9 +178,10 @@
   }
 
   function remind(accountId) {
-    var result = SC.flows.sendReminder(accountId);
-    if (!result.ok) { SC.ui.toast("Could not send reminder", result.error, "error"); return; }
-    SC.ui.toast("Reminder sent", "The customer will see it in their portal.", "success");
+    SC.flows.sendReminder(accountId).then(function (result) {
+      if (!result.ok) { SC.ui.toast("Could not send reminder", result.error, "error"); return; }
+      SC.ui.toast("Reminder sent", "The customer will see it in their portal.", "success");
+    });
   }
 
   function viewApplication(applicationId) {

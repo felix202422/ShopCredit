@@ -1038,16 +1038,46 @@
     var url = URL.createObjectURL(blob);
     var a = document.createElement("a");
     a.href = url;
-    a.download = "shopcredit-backup-" + SC.iso(new Date()) + ".json";
+    a.download = "shopcredit-snapshot-" + SC.iso(new Date()) + ".json";
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
     setTimeout(function () { URL.revokeObjectURL(url); }, 500);
-    SC.ui.toast("Snapshot ready", "The dataset snapshot was downloaded as JSON.", "success");
+    SC.ui.toast("Snapshot ready",
+      "Exported the records loaded in this session. This is a data snapshot, not a database backup - run scripts/backup.sh for that.", "success");
   }
 
   function saveSettings() {
-    SC.ui.toast("Settings not saved", "The backend does not yet provide a platform settings endpoint.", "error");
+    var existing = ((SC.store.data.settings || {}).platform) || {};
+    var payload = {
+      name: document.getElementById("adm-set-name").value.trim(),
+      supportEmail: document.getElementById("adm-set-email").value.trim(),
+      supportPhone: document.getElementById("adm-set-phone").value.trim(),
+      defaultRate: Number(document.getElementById("adm-set-rate").value),
+      maxCreditLimit: Number(document.getElementById("adm-set-max").value),
+      currency: existing.currency || "TZS",
+      timezone: document.getElementById("adm-set-timezone").value,
+      allowRegistrations: document.getElementById("adm-set-registrations").checked,
+      requireShopApproval: document.getElementById("adm-set-approval").checked,
+      maintenanceMode: document.getElementById("adm-set-maintenance").checked
+    };
+    if (!payload.name || !payload.supportEmail || !payload.supportPhone) {
+      SC.ui.toast("Missing details", "Platform name, support email and phone are required.", "error");
+      return;
+    }
+    if (!isFinite(payload.defaultRate) || payload.defaultRate < 0 || !isFinite(payload.maxCreditLimit) || payload.maxCreditLimit < 0) {
+      SC.ui.toast("Check the credit policy", "Enter a valid default rate and maximum credit limit.", "error");
+      return;
+    }
+    SC.api.request("/admin/settings", { method: "PATCH", body: payload }).then(function (result) {
+      SC.store.data.settings = SC.store.data.settings || {};
+      SC.store.data.settings.platform = result.settings;
+      SC.store.save();
+      SC.ui.toast("Settings saved", "Platform defaults are now in effect.", "success");
+      renderPage();
+    }).catch(function (error) {
+      SC.ui.toast("Could not save settings", error.message, "error");
+    });
   }
 
   var actionMap = {

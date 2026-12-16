@@ -23,8 +23,6 @@
     return SC.url("assets/" + String(path || "").replace(/^\/+/, ""));
   };
 
-  SC.DEFAULT_PASSWORD = "shopcredit";
-
   SC.brand = {
     name: "ShopCredit",
     tagline: "Credit infrastructure for local commerce",

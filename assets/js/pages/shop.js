@@ -1370,9 +1370,10 @@
   }
 
   function remind(accountId) {
-    var result = SC.flows.sendReminder(accountId);
-    if (!result.ok) { SC.ui.toast("Could not send reminder", result.error, "error"); return; }
-    SC.ui.toast("Reminder sent", "The customer will see it in their portal.", "success");
+    SC.flows.sendReminder(accountId).then(function (result) {
+      if (!result.ok) { SC.ui.toast("Could not send reminder", result.error, "error"); return; }
+      SC.ui.toast("Reminder sent", "The customer will see it in their portal.", "success");
+    });
   }
 
   /* ---------------------------------------------------------------- actions */
@@ -1415,7 +1416,25 @@
     "remind-all": function () {
       var overdue = SC.data.accountsForShop(shopId).filter(function (a) { return a.status === "overdue" && a.balance > 0; });
       if (!overdue.length) { SC.ui.toast("Nothing to follow up", "No overdue accounts right now.", "info"); return; }
-      SC.ui.toast("Reminders unavailable", "The backend does not yet provide a payment reminder endpoint.", "error");
+      SC.ui.confirm({
+        title: "Send reminders",
+        icon: "fa-bell",
+        tone: "brand",
+        message: "Send a payment reminder to " + overdue.length + " customer" + (overdue.length === 1 ? "" : "s") + " with overdue balances?",
+        confirmLabel: "Send reminders"
+      }).then(function (ok) {
+        if (!ok) return;
+        Promise.all(overdue.map(function (a) { return SC.flows.sendReminder(a.id); }))
+            .then(function (results) {
+              var sent = results.filter(function (r) { return r.ok; }).length;
+              var failed = results.length - sent;
+              if (failed) {
+                SC.ui.toast("Reminders partial", sent + " sent, " + failed + " skipped (notifications off or settled).", "info");
+              } else {
+                SC.ui.toast("Reminders sent", sent + " customer" + (sent === 1 ? "" : "s") + " notified in their portal.", "success");
+              }
+            });
+      });
     },
     "edit-customer": function (id) {
       var customer = SC.data.customer(id);

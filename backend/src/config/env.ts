@@ -11,9 +11,12 @@ const schema = z.object({
       "DATABASE_URL must be a PostgreSQL connection string"
     ),
   FRONTEND_ORIGIN: z.string().default("http://127.0.0.1:4193"),
-  SESSION_SECRET: z.string().min(32).optional(),
   SESSION_TTL_HOURS: z.coerce.number().int().positive().default(168), // 7 days
-  RESET_TOKEN_TTL_MINUTES: z.coerce.number().int().positive().default(15)
+  RESET_TOKEN_TTL_MINUTES: z.coerce.number().int().positive().default(15),
+  // When "true", POST /auth/forgot-password returns the reset token in the
+  // response so the flow can be completed without an email provider. Local
+  // development and the test suite only - forced off in production below.
+  DEV_RESET_TOKENS: z.enum(["true", "false"]).default("false")
 });
 
 const parsed = schema.safeParse(process.env);
@@ -31,5 +34,8 @@ export const env = {
   origins: parsed.data.FRONTEND_ORIGIN.split(",")
     .map((s) => s.trim())
     .filter(Boolean),
-  isProd: parsed.data.NODE_ENV === "production"
+  isProd: parsed.data.NODE_ENV === "production",
+  // The dev token escape hatch can never be on in production, whatever the
+  // environment says - a shipped reset token would take over any account.
+  devResetTokens: parsed.data.DEV_RESET_TOKENS === "true" && parsed.data.NODE_ENV !== "production"
 };

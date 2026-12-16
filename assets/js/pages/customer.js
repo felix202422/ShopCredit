@@ -1226,7 +1226,17 @@
       SC.ui.toast("Check your details", "Enter a valid email address.", "error");
       return;
     }
-    SC.ui.toast("Profile not saved", "The backend does not yet provide a customer self-service profile update endpoint.", "error");
+    SC.api.request("/auth/me", {
+      method: "PATCH",
+      body: { name: name, phone: phone, email: email.trim().toLowerCase() }
+    }).then(function (result) {
+      var current = SC.auth.user() || {};
+      SC.auth.startSession(Object.assign({}, current, result.user), false);
+      SC.ui.toast("Profile saved", "Your details are up to date.", "success");
+      renderPage();
+    }).catch(function (error) {
+      SC.ui.toast("Profile not saved", error.message, "error");
+    });
   }
 
   function changePassword() {

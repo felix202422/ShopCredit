@@ -15,7 +15,10 @@ import { notificationsRouter } from "./modules/notifications/notifications.route
 import { receiptsRouter } from "./modules/receipts/receipts.routes";
 import { reportsRouter } from "./modules/reports/reports.routes";
 import { attachSession, requireSameOrigin } from "./middleware/auth";
+import { requestLog } from "./middleware/requestLog";
+import { staticFrontend } from "./middleware/staticFrontend";
 import { errorHandler, notFoundHandler } from "./middleware/errorHandler";
+import { contactRouter } from "./modules/contact/contact.routes";
 
 export function createApp() {
   const app = express();
@@ -24,8 +27,34 @@ export function createApp() {
   app.set("trust proxy", 1);
   app.disable("x-powered-by");
 
-  // Security headers.
-  app.use(helmet());
+  // Security headers. The site is served from this origin too, so the policy
+  // must permit its CDN assets (bootstrap/chart.js/font-awesome + Google Fonts).
+  app.use(
+    helmet({
+      contentSecurityPolicy: {
+        directives: {
+          defaultSrc: ["'self'"],
+          baseUri: ["'self'"],
+          objectSrc: ["'none'"],
+          formAction: ["'self'"],
+          frameAncestors: ["'self'"],
+          scriptSrc: ["'self'", "https://cdn.jsdelivr.net", "https://cdnjs.cloudflare.com"],
+          scriptSrcAttr: ["'self'"],
+          styleSrc: [
+            "'self'",
+            "https://fonts.googleapis.com",
+            "https://cdn.jsdelivr.net",
+            "https://cdnjs.cloudflare.com",
+            "'unsafe-inline'"
+          ],
+          fontSrc: ["'self'", "https://fonts.gstatic.com", "https://cdnjs.cloudflare.com", "data:"],
+          imgSrc: ["'self'", "data:"],
+          connectSrc: ["'self'"]
+        }
+      }
+    })
+  );
+  app.use(requestLog);
   // Cookies (session auth) must work cross-origin in development, where the
   // frontend runs on another port.
   app.use(
@@ -58,6 +87,7 @@ export function createApp() {
 
   app.use("/api/v1/health", healthRouter);
   app.use("/api/v1/auth", authRouter);
+  app.use("/api/v1/contact", contactRouter); // public marketing-site form
   app.use("/api/v1/shops", shopsRouter);
   app.use("/api/v1/customers", customersRouter);
   app.use("/api/v1/applications", applicationsRouter);
@@ -67,6 +97,12 @@ export function createApp() {
   app.use("/api/v1/notifications", notificationsRouter);
   app.use("/api/v1/reports", reportsRouter);
   app.use("/api/v1/admin", adminRouter);
+
+  // Single-origin hosting: serve the HTML frontend from this same app so the
+  // SameSite=Lax session cookie works without a second domain (see
+  // middleware/staticFrontend.ts for the allow-list).
+  const web = staticFrontend();
+  if (web) app.use(web);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

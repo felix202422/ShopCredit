@@ -2,12 +2,11 @@
 
 REST API for the ShopCredit frontend. Node.js + TypeScript + Express + PostgreSQL + Prisma.
 
-**Handoff status:** Phases 2–6 are implemented. Phase 7's core frontend/API
-integration is in place: the browser uses server sessions and API-backed
-business data, and repayments issue receipts atomically with notifications.
-Phase 8 documentation has been reviewed. The integration gaps and production
-readiness work still outstanding are listed under [Frontend connection](#frontend-connection)
-and [Handoff checklist](#handoff-checklist).
+**Status:** Phases 2–8 are implemented and the pre-deployment audit's blockers
+are resolved: migration history is checked in, the frontend flows listed under
+[Frontend connection](#frontend-connection) are API-backed, and deployment
+configs (`render.yaml`, `.github/workflows/ci.yml`, `scripts/backup.sh`) are in
+the repository root.
 
 ## Requirements
 
@@ -33,19 +32,33 @@ psql -U postgres -h 127.0.0.1 -c "CREATE DATABASE shopcredit;"
 
 ```powershell
 npm run prisma:generate     # generate the Prisma client
-npm run prisma:push         # sync schema.prisma directly to the database
-npm run prisma:migrate      # Prisma migrate dev; no migration history is checked in yet
+npm run prisma:push         # dev only: sync schema.prisma directly (no migration)
+npm run prisma:migrate      # dev only: create/apply a migration interactively
+npx prisma migrate deploy   # apply committed migrations (staging/production)
 npm run prisma:studio       # browse the database in a GUI
 npm run db:seed             # idempotent demo seed (shops, users, settings)
 ```
 
-> After changing `schema.prisma`, run `npm run prisma:push` and then restart
-> `npm run dev` — nodemon does not watch `node_modules`, so a running server
-> keeps the previously generated Prisma client until it restarts.
->
-> The repository currently has no checked-in `prisma/migrations/` history.
-> `prisma:push` is suitable for local development; establish and commit a
-> reviewed migration history before deploying schema changes to production.
+### Migration history
+
+`prisma/migrations/` is checked in, starting with the `0001_init` baseline that
+mirrors the schema as it stood when the history was established. Both the local
+development database and `shopcredit_test` were baselined against it
+(`migrate deploy` + `migrate resolve --applied 0001_init`), so `migrate status`
+reports them up to date without any data loss.
+
+- **Production / staging:** `npx prisma migrate deploy` (this is what
+  `render.yaml` runs before start). It applies only unapplied migrations and
+  never drops data.
+- **Local development:** continue with `npm run prisma:push` while iterating on
+  `schema.prisma`; when a schema change is final, create a reviewed migration
+  with `npm run prisma:migrate` and commit it.
+- Never run `prisma migrate reset` against a database that holds real or demo
+  data you care about — it wipes every table.
+
+> After changing `schema.prisma`, run `npm run prisma:push` (dev) and then
+> restart `npm run dev` — nodemon does not watch `node_modules`, so a running
+> server keeps the previously generated Prisma client until it restarts.
 
 ### Seed data
 
@@ -101,7 +114,8 @@ $env:TEST_DATABASE_URL = "postgresql://postgres:YOUR_PASSWORD@127.0.0.1:5432/sho
 npm test
 ```
 
-Tests disable rate limiting via `NODE_ENV=test`.
+Tests raise rate limits to 10,000 requests via `NODE_ENV=test` (they are not
+disabled, so the limiters themselves stay under test).
 
 ## Environment variables
 
@@ -113,6 +127,8 @@ Tests disable rate limiting via `NODE_ENV=test`.
 | `FRONTEND_ORIGIN` | Comma-separated allowed CORS origins | `http://127.0.0.1:4193` |
 | `SESSION_TTL_HOURS` | Session lifetime | `168` (7 days) |
 | `RESET_TOKEN_TTL_MINUTES` | Password-reset token lifetime | `15` |
+| `DEV_RESET_TOKENS` | `true` echoes the reset token from `forgot-password` so the flow works without an email provider. **Forced off when `NODE_ENV=production`** | `false` |
+| `ALLOW_PROD_SEED` | Must be `true` explicitly to let `db:seed` run with `NODE_ENV=production` (demo credentials must never reach a live database) | unset |
 
 Never commit `.env`.
 
@@ -168,8 +184,10 @@ Base prefix: `/api/v1`
 | POST | `/api/v1/auth/register/shop` | Owner signup → user + PENDING shop |
 | POST | `/api/v1/auth/register/customer` | Customer portal signup |
 | POST | `/api/v1/auth/change-password` | Rotate password (CSRF required) |
-| POST | `/api/v1/auth/forgot-password` | Issue reset token (dev: returned as `devToken`) |
+| POST | `/api/v1/auth/forgot-password` | Issue reset token (dev: returned as `devToken` when `DEV_RESET_TOKENS=true`) |
 | POST | `/api/v1/auth/reset-password` | Consume reset token, sign out all sessions |
+| PATCH | `/api/v1/auth/me` | Self-service profile: name, phone, email, `notificationsEnabled` (CSRF) |
+| POST | `/api/v1/contact` | Public contact form → admin inbox (rate-limited, no session) |
 | GET | `/api/v1/shops` | Public directory: `q`, `category`, `city`, `sort`, `page`, `limit` + facets |
 | GET | `/api/v1/shops/:id` | Shop detail (non-ACTIVE hidden from the public) |
 | PATCH | `/api/v1/shops/:id` | Owner/admin profile update (CSRF) |
@@ -190,6 +208,7 @@ Base prefix: `/api/v1`
 | GET | `/api/v1/accounts` | Scoped list + `statusCounts` (`q`, `status`, `type`, `shopId`, `customerId`, `sort`, `page`, `limit`) |
 | GET | `/api/v1/accounts/:id` | Account detail with schedule, items and payments (scoped) |
 | POST | `/api/v1/accounts/:id/payments` | Record a repayment (CSRF, `canRecordRepayment`; 201, or 200 on idempotent replay) |
+| POST | `/api/v1/accounts/:id/reminders` | Send an in-app payment reminder (CSRF, shop desk; honours the customer's notification preference) |
 | GET | `/api/v1/payments` | Scoped payments ledger + `stats` (`q`, `method`, `accountId`, `customerId`, `shopId`, `sort`, `page`, `limit`) |
 | GET | `/api/v1/receipts` | Paginated receipt ledger; customer, shop and admin scopes |
 | GET | `/api/v1/receipts/:id` | Receipt detail with payment, account, customer and issuer |
@@ -203,6 +222,12 @@ Base prefix: `/api/v1`
 | GET | `/api/v1/admin/shops` | Admin: all shops, status counts, filters |
 | GET | `/api/v1/admin/shops/:id` | Admin: shop detail with owner, settings, counts |
 | POST | `/api/v1/admin/shops/:id/status` | Approve / suspend / reactivate (CSRF) |
+| GET | `/api/v1/admin/settings` | Admin: platform settings (defaults when unset) |
+| PATCH | `/api/v1/admin/settings` | Admin: update platform settings (CSRF, audited) |
+| GET | `/api/v1/admin/users` | Admin: platform user directory |
+| PATCH | `/api/v1/admin/users/:id/status` | Admin: activate/deactivate a user (CSRF; kills sessions, blocks self/last-admin lockout) |
+| GET | `/api/v1/admin/audit` | Admin: recent audit-log entries |
+| GET | `/api/v1/admin/contact` | Admin: contact-form inbox (IP never exposed) |
 
 ### Authentication model
 
@@ -217,8 +242,9 @@ Base prefix: `/api/v1`
 - **Tenant isolation**: `requireShopAccess` resolves `req.shopId` from the
   user's active `ShopMembership` and rejects any `x-shop-id` header naming a
   shop the user does not belong to (fails closed).
-- **Rate limits**: 30 req/15 min under `/auth`, 10 sign-ins/15 min (disabled
-  when `NODE_ENV=test`).
+- **Rate limits**: 30 req/15 min under `/auth`, 10 sign-ins/15 min, 10
+  contact messages/15 min per IP (all raised to 10,000 when
+  `NODE_ENV=test`).
 
 ### Multi-tenant rules (Phase 3)
 
@@ -327,33 +353,66 @@ and `/api/v1` on other hosts. Set `window.SC_API_BASE_URL` before the frontend
 scripts load to override it. Credentialed requests require the exact frontend
 origin to be included in `FRONTEND_ORIGIN`. For local QA, run
 `python tools/serve-qa.py 4193`; the example configuration allows both
-`http://127.0.0.1:4193` and `http://localhost:4193`.
+`http://127.0.0.1:4193` and `http://localhost:4193`. The tunnel preview
+(`python tools/serve-tunnel.py 4194`) proxies `/api/v1` to the backend on the
+same origin, so it also works as long as its URL is listed in
+`FRONTEND_ORIGIN`.
 
-Implemented API routes do not imply that every frontend screen is connected.
-The following user-facing flows are still gaps:
+### Previously-gapped flows — now API-backed
 
-- Customer self-service profile/account editing has no corresponding API
-  support. Shop-managed customer record edits are API-backed.
-- Platform-wide settings and user administration are not implemented as
-  backend APIs.
-- The frontend does not send payment reminders.
-- Password reset endpoints exist, but the frontend recovery UI and email
-  delivery provider are not connected. Do not treat the current "Forgot
-  password?" frontend message as a working reset flow.
-- The admin's JSON download is a browser snapshot of currently loaded data,
-  not a complete server-side database backup.
+- **Customer self-service profile** → `PATCH /auth/me` (name, phone, email,
+  notification preference), used by the profile and account-settings screens.
+- **Platform settings & user administration** → `GET/PATCH /admin/settings`,
+  `GET /admin/users`, `PATCH /admin/users/:id/status`, `GET /admin/audit`.
+- **Payment reminders** → `POST /accounts/:id/reminders` (shop desk only;
+  refuses settled accounts and customers who turned notifications off).
+- **Contact form** → `POST /contact` stores messages; admins read them at
+  `GET /admin/contact`.
+- **Password reset UI** → the login page runs the two-step forgot → reset flow.
 
-Unsupported frontend actions must remain visibly unavailable until their
-backend contracts and UI flows are implemented; they must not be stored only
-in browser state.
+### Remaining production consideration
+
+- **Reset-token delivery**: without an email provider, `forgot-password`
+  cannot send mail. In development/tests `DEV_RESET_TOKENS=true` echoes the
+  token so the flow is completable; in production the endpoint answers
+  neutrally and the user cannot finish a reset until an email provider (or an
+  admin-driven reset) is wired up. Plan this before launch.
+- The admin "Download JSON snapshot" exports only records loaded in the
+  browser session — it is **not** a database backup. Real backups use
+  `scripts/backup.sh` (see [`docs/BACKUPS.md`](../docs/BACKUPS.md)).
+
+## Deployment
+
+Repository-root files drive deployment:
+
+| File | Purpose |
+|---|---|
+| `render.yaml` | Backend web service (`migrate deploy` then `node dist/server.js`), managed Postgres, static frontend |
+| `.github/workflows/ci.yml` | Typecheck + tests against a Postgres service, build, and frontend JS syntax checks on every push/PR |
+| `scripts/backup.sh` | `pg_dump` with verification and rotation; runbook in `docs/BACKUPS.md` |
+| `backend/.env.example` | Every supported variable with safe defaults |
+
+Release checklist:
+
+1. `npm ci && npx prisma generate && npm run typecheck && npm test && npm run build`
+2. `npx prisma migrate deploy` against the target database.
+3. Set `NODE_ENV=production`, a real `DATABASE_URL`, and `FRONTEND_ORIGIN` to
+   the exact frontend URL(s). HTTPS is required for the `Secure` cookie.
+4. Do **not** set `DEV_RESET_TOKENS` or `ALLOW_PROD_SEED` in production (both
+   are neutralised/refused anyway).
+5. Verify `GET /api/v1/health`, then sign in and exercise a full credit
+   lifecycle before inviting users.
 
 ## Handoff checklist
 
-- [ ] Agree and check in a Prisma migration history before production schema
-  deployment; local setup currently uses `prisma:push`.
-- [ ] Decide and implement the outstanding API-backed frontend flows listed
-  above, including reset-token delivery.
-- [ ] Configure production PostgreSQL, secure cookie/HTTPS hosting, exact
-  `FRONTEND_ORIGIN`, backup/restore, and operational monitoring.
-- [ ] Run `npm run typecheck`, `npm test` against a dedicated test database,
-  and `npm run build` in the release environment.
+- [x] Prisma migration history checked in (`0001_init` baseline) and applied
+      to dev + test databases.
+- [x] Frontend flows (profile, settings, users, reminders, contact, reset UI)
+      wired to backend APIs.
+- [x] Deployment configs: `render.yaml`, CI workflow, backup script + runbook.
+- [ ] Choose a hosting provider and set real `FRONTEND_ORIGIN` / HTTPS values
+      in its environment (configs are provided, values are site-specific).
+- [ ] Wire an email provider for password-reset delivery (see
+      [Frontend connection](#frontend-connection)).
+- [ ] Schedule `scripts/backup.sh` and test a restore.
+- [ ] Configure operational monitoring/alerting for the API host.

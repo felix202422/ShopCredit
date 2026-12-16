@@ -82,6 +82,18 @@ accountsRouter.post(
   })
 );
 
+/* ------------------------------------------------------- reminders */
+
+accountsRouter.post(
+  "/:id/reminders",
+  requireAuth,
+  requireCsrf,
+  requireShopAccess, // shop-desk action: members only, never the customer portal
+  requirePermission("canRecordRepayment"), // CUSTOMER is refused here
+  requireAccountScope,
+  h((req) => service.sendReminder(req.params.id, req))
+);
+
 /* ------------------------------------------------------- payments (shop-wide) */
 
 paymentsRouter.get(

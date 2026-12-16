@@ -14,6 +14,7 @@ export const uniqEmail = () => `test${Date.now()}_${seq++}@shopcredit.co.tz`;
 /** Wipes every table (children first) so each test starts from empty. */
 export async function resetDb(): Promise<void> {
   await prisma.$transaction([
+    prisma.contactMessage.deleteMany(),
     prisma.notification.deleteMany(),
     prisma.receipt.deleteMany(),
     prisma.paymentAllocation.deleteMany(),

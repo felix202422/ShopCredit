@@ -148,7 +148,7 @@
 
     var users = ownerSeeds.map(function (o) {
       return {
-        id: o[0], role: "shop", name: o[1], email: o[2], password: SC.DEFAULT_PASSWORD,
+        id: o[0], role: "shop", name: o[1], email: o[2],
         shopId: o[3], phone: o[4], status: "active",
         joinedAt: D.daysAgo(400 - o[5] * 5), lastActive: at(o[5], 11, 20)
       };
@@ -157,32 +157,32 @@
     users.push(
       {
         id: "u_admin", role: "admin", name: "Peter Okafor", email: "admin@shopcredit.co.tz",
-        password: SC.DEFAULT_PASSWORD, phone: "+255 715 010 000", status: "active",
+        phone: "+255 715 010 000", status: "active",
         joinedAt: D.daysAgo(520), lastActive: at(0, 8, 45)
       },
       {
         id: "u_att1", role: "attendant", name: "Grace Njeri", email: "attendant@shopcredit.co.tz",
-        password: SC.DEFAULT_PASSWORD, shopId: "sh_1", phone: "+255 784 031 117",
+        shopId: "sh_1", phone: "+255 784 031 117",
         status: "active", joinedAt: D.daysAgo(180), lastActive: at(0, 9, 15)
       },
       {
         id: "u_att2", role: "attendant", name: "Mercy Wanjiku", email: "mercy.wanjiku@shopcredit.co.tz",
-        password: SC.DEFAULT_PASSWORD, shopId: "sh_1", phone: "+255 765 031 224",
+        shopId: "sh_1", phone: "+255 765 031 224",
         status: "active", joinedAt: D.daysAgo(96), lastActive: at(1, 16, 40)
       },
       {
         id: "u_att3", role: "attendant", name: "Brian Otieno", email: "brian.otieno@shopcredit.co.tz",
-        password: SC.DEFAULT_PASSWORD, shopId: "sh_2", phone: "+255 785 031 331",
+        shopId: "sh_2", phone: "+255 785 031 331",
         status: "active", joinedAt: D.daysAgo(140), lastActive: at(0, 10, 5)
       },
       {
         id: "u_att4", role: "attendant", name: "Tunde Bakare", email: "tunde.bakare@shopcredit.co.tz",
-        password: SC.DEFAULT_PASSWORD, shopId: "sh_3", phone: "+255 758 031 448",
+        shopId: "sh_3", phone: "+255 758 031 448",
         status: "inactive", joinedAt: D.daysAgo(75), lastActive: at(34, 14, 10)
       },
       {
         id: "u_cust1", role: "customer", name: "Daniel Mwangi", email: "customer@shopcredit.co.tz",
-        password: SC.DEFAULT_PASSWORD, phone: "+255 765 011 224", customerId: "c_1",
+        phone: "+255 765 011 224", customerId: "c_1",
         status: "active", joinedAt: D.daysAgo(210), lastActive: at(0, 7, 55)
       }
     );

@@ -5,7 +5,7 @@
 [![Express](https://img.shields.io/badge/Express-4-000000?logo=express&logoColor=white)](https://expressjs.com)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-18-4169E1?logo=postgresql&logoColor=white)](https://www.postgresql.org)
 [![Prisma](https://img.shields.io/badge/Prisma-6-2D3748?logo=prisma&logoColor=white)](https://www.prisma.io)
-[![Tests](https://img.shields.io/badge/tests-131%20passed-brightgreen)](backend/README.md)
+[![Tests](https://img.shields.io/badge/tests-158%20passed-brightgreen)](backend/README.md)
 
 ShopCredit is a full-stack credit platform for shops in Tanzania. A plain
 HTML/CSS/JavaScript frontend (55 pages, no framework, no bundler) talks to a
@@ -171,6 +171,32 @@ scripts load to point elsewhere.
 > `file://` shows the public pages, but authenticated consoles need HTTP + the
 > running API.
 
+### Deployment
+
+Deployment configs live at the repository root:
+
+| File | Purpose |
+| --- | --- |
+| [`render.yaml`](render.yaml) | Backend web service (build → `prisma migrate deploy` → `node dist/server.js`), managed PostgreSQL, static frontend |
+| [`.github/workflows/ci.yml`](.github/workflows/ci.yml) | Typecheck + full test suite against a Postgres service, backend build, and a syntax check of every frontend JS file on each push/PR |
+| [`scripts/backup.sh`](scripts/backup.sh) | `pg_dump` with verification and rotation — runbook in [`docs/BACKUPS.md`](docs/BACKUPS.md) |
+| [`backend/.env.example`](backend/.env.example) | Every supported environment variable with safe defaults |
+
+Production checklist:
+
+1. `NODE_ENV=production`, a real `DATABASE_URL`, and `FRONTEND_ORIGIN` set to
+   the exact frontend URL(s) — sessions require HTTPS (`Secure` cookie).
+2. Schema is applied with `npx prisma migrate deploy` (never `migrate reset`).
+3. Never run `npm run db:seed` in production: the seed refuses when
+   `NODE_ENV=production` unless `ALLOW_PROD_SEED=true`, because it creates the
+   demo accounts documented in §3.
+4. `DEV_RESET_TOKENS` must stay off in production (it is forced off
+   automatically) — password-reset delivery needs an email provider.
+5. Schedule `scripts/backup.sh` and rehearse a restore from
+   [`docs/BACKUPS.md`](docs/BACKUPS.md).
+6. Verify `GET /api/v1/health`, then sign in and run one full credit lifecycle
+   (apply → approve → issue → repay → receipt) before inviting users.
+
 ---
 
 ## 3. Sign-in credentials
@@ -249,11 +275,11 @@ customer details, attendants, shop profile, settings, notifications.
 apply for credit, credit accounts, credit details, repayments, receipts, shop
 directory, shop details, notifications, profile.
 
-**Attendant console (5 pages)** — dashboard, issue credit, repayments,
-transactions, customers.
+**Attendant console (7 pages)** — dashboard, issue credit, repayments,
+transactions, customers, notifications, settings.
 
-**Platform control (7 pages)** — dashboard, reports, shops, users, activity
-logs, settings, shop details.
+**Platform control (9 pages)** — dashboard, reports, shops, users, activity
+logs, settings, shop details, notifications, profile.
 
 ### Platform policy switches (Admin → Settings)
 
@@ -281,7 +307,7 @@ logs, settings, shop details.
 ```text
 index.html … register-shop.html    public pages (thin shells)
 login.html                         auth shell
-shop/ customer/ attendant/ admin/  42 authenticated page shells
+shop/ customer/ attendant/ admin/  46 authenticated page shells
 assets/css/                        tokens, base, layout, components, pages, print
 assets/js/core/                    config, utils, seed, store, auth, layout, ui,
                                    flows, api (backend client), analytics
@@ -336,13 +362,16 @@ districts, platform timezone **Africa/Dar es Salaam**, currency formatted with
 ```bash
 cd backend
 npm run typecheck    # tsc --noEmit
-npm test             # 131 tests, vitest + Supertest against shopcredit_test
+npm test             # 158 tests, vitest + Supertest against shopcredit_test
 ```
 
 Suites cover auth/sessions/CSRF, shops & multi-tenant isolation, customers &
 permissions, applications & decisions, accounts & repayments (idempotency,
-allocation math), and receipts/notifications/reports. Rate limiting is
-disabled under `NODE_ENV=test`. Live smoke scripts
+allocation math, the concurrent-payment row lock), receipts/notifications/
+reports, and the deployment-readiness flows (contact form, platform settings,
+admin user management, self-service profile, payment reminders, credit-limit
+enforcement, maintenance mode, sign-in auditing). Rate limiting is raised (not
+disabled) under `NODE_ENV=test`. Live smoke scripts
 (`backend/scripts/smoke-*.mjs`) exercise the same flows against a running
 server and restore the seed afterwards.
 

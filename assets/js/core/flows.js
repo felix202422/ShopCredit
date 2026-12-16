@@ -235,7 +235,7 @@
     addCustomer: function (shopId, payload) {
       var name = String(payload.name || "").trim();
       var phone = String(payload.phone || "").trim();
-      if (!name || !phone) return { ok: false, error: "Name and phone number are required." };
+      if (!name || !phone) return Promise.resolve({ ok: false, error: "Name and phone number are required." });
       return SC.api.request("/customers", {
         method: "POST",
         headers: { "X-Shop-Id": shopId },
@@ -267,14 +267,18 @@
     addAttendant: function (shopId, payload) {
       var name = String(payload.name || "").trim();
       var email = String(payload.email || "").trim().toLowerCase();
-      if (!name || !email) return { ok: false, error: "Name and email are required." };
+      var password = String(payload.password || "");
+      if (!name || !email) return Promise.resolve({ ok: false, error: "Name and email are required." });
+      if (password.length < 8 || !/[a-zA-Z]/.test(password)) {
+        return Promise.resolve({ ok: false, error: "Use a password of at least 8 characters including a letter." });
+      }
       return SC.api.request("/shops/" + encodeURIComponent(shopId) + "/staff", {
         method: "POST",
         body: {
           name: name,
           email: email,
           phone: String(payload.phone || "").trim(),
-          password: payload.password || SC.DEFAULT_PASSWORD
+          password: password
         }
       }).then(function (result) {
         var user = Object.assign({}, result.user, {
@@ -309,12 +313,26 @@
 
     setUserStatus: function (userId, status) {
       var user = SC.data.user(userId);
-      if (!user) return { ok: false, error: "User not found." };
-      if (user.id === (SC.auth.user() || {}).id) {
-        return { ok: false, error: "You cannot change the status of your own account." };
+      if (!user) return Promise.resolve({ ok: false, error: "User not found." });
+      var me = SC.auth.user() || {};
+      if (user.id === me.id) {
+        return Promise.resolve({ ok: false, error: "You cannot change the status of your own account." });
+      }
+      // Platform admins manage every account; shop owners only their staff.
+      if (me.role === "admin") {
+        return SC.api.request("/admin/users/" + encodeURIComponent(userId) + "/status", {
+          method: "PATCH",
+          body: { status: String(status).toUpperCase() }
+        }).then(function (result) {
+          var nextStatus = String((result.user && result.user.status) || status).toLowerCase();
+          SC.store.update("users", userId, { status: nextStatus });
+          return { ok: true, user: SC.data.user(userId) };
+        }).catch(function (error) {
+          return { ok: false, error: error.message };
+        });
       }
       if (user.role !== "attendant" || !user.shopId) {
-        return { ok: false, error: "The backend does not yet expose platform-wide user status management." };
+        return Promise.resolve({ ok: false, error: "Only platform administrators can change this account." });
       }
       return SC.api.request("/shops/" + encodeURIComponent(user.shopId) + "/staff/" + encodeURIComponent(userId), {
         method: "PATCH",
@@ -329,8 +347,16 @@
 
     sendReminder: function (accountId) {
       var account = SC.data.account(accountId);
-      if (!account) return { ok: false, error: "Account not found." };
-      return { ok: false, error: "The backend does not yet provide a payment reminder endpoint." };
+      if (!account) return Promise.resolve({ ok: false, error: "Account not found." });
+      return SC.api.request("/accounts/" + encodeURIComponent(accountId) + "/reminders", {
+        method: "POST",
+        headers: account.shopId ? { "X-Shop-Id": account.shopId } : {},
+        body: {}
+      }).then(function () {
+        return { ok: true };
+      }).catch(function (error) {
+        return { ok: false, error: error.message };
+      });
     }
 
   };

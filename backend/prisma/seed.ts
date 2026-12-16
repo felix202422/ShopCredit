@@ -71,6 +71,16 @@ const attendants = [
 ];
 
 async function main(): Promise<void> {
+  // Backstop: never write the demo dataset (shared demo password, fixture
+  // accounts) into a production database. Explicit override for edge cases.
+  if (process.env.NODE_ENV === "production" && process.env.ALLOW_PROD_SEED !== "true") {
+    console.error(
+      "Seed refused: NODE_ENV=production. Demo credentials must never reach a live database " +
+        "(set ALLOW_PROD_SEED=true to override deliberately)."
+    );
+    process.exit(1);
+  }
+
   const passwordHash = await hashPassword(DEMO_PASSWORD);
 
   // Platform settings -------------------------------------------------------

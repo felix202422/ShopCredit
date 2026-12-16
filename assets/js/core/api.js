@@ -189,6 +189,14 @@
     } else {
       jobs.push(Promise.resolve(null));
     }
+    // Admin-only platform data: settings form, user directory, audit trail.
+    if (user.role === "admin") {
+      jobs.push(request("/admin/settings"));
+      jobs.push(request("/admin/users"));
+      jobs.push(request("/admin/audit"));
+    } else {
+      jobs.push(Promise.resolve(null), Promise.resolve(null), Promise.resolve(null));
+    }
 
     return Promise.all(jobs).then(function (result) {
       var shops = result[0];
@@ -200,6 +208,9 @@
       var notifications = result[6];
       var report = result[7];
       var shopSettings = result[8];
+      var adminSettings = result[9];
+      var adminUsers = result[10];
+      var adminAudit = result[11];
 
       if (user.shopId && !shops.some(function (shop) { return shop.id === user.shopId; })) {
         return request("/shops/" + encodeURIComponent(user.shopId)).then(function (data) {
@@ -248,14 +259,18 @@
             version: 1,
             shops: shops,
             customers: customers,
-            users: users,
+            users: (adminUsers && Array.isArray(adminUsers.items)) ? adminUsers.items : users,
             applications: apps,
             accounts: accounts,
             repayments: payments,
             receipts: receipts,
             notifications: notifications,
-            logs: [],
-            settings: { platform: { currency: "TZS" } },
+            logs: (adminAudit && Array.isArray(adminAudit.items)) ? adminAudit.items : [],
+            settings: {
+              platform: (adminSettings && adminSettings.settings)
+                ? adminSettings.settings
+                : { currency: "TZS" }
+            },
             report: report
           };
           if (shopSettings) {

@@ -11,7 +11,8 @@ import {
   loginSchema,
   registerCustomerSchema,
   registerShopSchema,
-  resetPasswordSchema
+  resetPasswordSchema,
+  updateProfileSchema
 } from "./auth.schemas";
 
 export const authRouter = Router();
@@ -79,6 +80,13 @@ authRouter.get(
     ...(await service.me(req.auth!.user.id)),
     csrfToken: req.auth!.session.csrfToken
   }))
+);
+
+authRouter.patch(
+  "/me",
+  requireAuth,
+  requireCsrf,
+  h((req) => service.updateProfile(req.auth!.user.id, validate(updateProfileSchema, req.body)))
 );
 
 /* ------------------------------------------------------------ register */
