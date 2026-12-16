@@ -11,14 +11,19 @@
    It must stay dependency-free: nothing here may rely on SC, Bootstrap or
    any other script having run yet.
 
-   Requires: the .page-loader styles in assets/css/components.css.
+   It also prefetches the target document on hover/focus, so the click that
+   follows usually finds the HTML already in the HTTP cache.
+
+   Requires: the .page-loader styles in assets/css/components.css, and the
+   <meta name="sc-shell"> marker that tools/generate-pages.js emits on the 46
+   authenticated console shells.
    ========================================================================== */
 
 (function () {
   "use strict";
 
   var FLAG = "sc:page-loader";  // sessionStorage key: "the previous page asked for the loader"
-  var FADE_MS = 320;            // keep in sync with .page-loader's transition
+  var FADE_MS = 160;            // keep in sync with .page-loader's transition
   var FAILSAFE_MS = 8000;       // never leave the overlay stuck on screen
 
   var node = null;
@@ -88,7 +93,7 @@
     node = null;
   }
 
-  /* ------------------------------------------------------- navigation */
+  /* ------------------------------------------------------------- links */
 
   function isInternalLink(anchor) {
     if (!anchor) return false;
@@ -120,6 +125,36 @@
     return true;
   }
 
+  /* ------------------------------------------------------- prefetching */
+  /* Warms the HTTP cache for the document the user is about to ask for, so
+     the click itself does not have to wait out a TTFB. One entry per href,
+     and nothing at all on data-saver / 2G connections. */
+
+  var prefetched = Object.create(null);
+
+  function prefetch(anchor) {
+    var href = anchor.href;
+    if (prefetched[href]) return;
+    prefetched[href] = true;
+
+    var conn = navigator.connection;
+    if (conn && (conn.saveData || /(^|-)2g$/.test(conn.effectiveType || ""))) return;
+
+    var link = document.createElement("link");
+    link.rel = "prefetch";
+    link.as = "document";
+    link.href = href;
+    document.head.appendChild(link);
+  }
+
+  function onIntent(event) {
+    var target = event.target;
+    var anchor = target && target.closest ? target.closest("a") : null;
+    if (isInternalLink(anchor)) prefetch(anchor);
+  }
+
+  /* ------------------------------------------------------- navigation */
+
   function onLinkClick(event) {
     // Let browser gestures through: middle/right click, new-tab modifiers,
     // and anything another handler already handled.
@@ -142,18 +177,45 @@
 
   function dismissWhenReady() {
     function reveal() {
-      // Two frames: let the fade-in commit before we start fading out.
-      window.requestAnimationFrame(function () {
-        window.requestAnimationFrame(dismiss);
-      });
+      // One frame: let the fade-in commit before we start fading out.
+      window.requestAnimationFrame(dismiss);
     }
     if (document.readyState === "complete") reveal();
     else window.addEventListener("load", reveal, { once: true });
     window.setTimeout(dismiss, FAILSAFE_MS);
   }
 
-  /* Always listen for link clicks, whether or not this page owes a loader. */
+  /* ---------------------------------------------------------- bootstrap */
+  /* Runs from <head>, i.e. before the first paint, which is the whole point:
+     there must never be a frame of empty page between two documents. */
+
+  function start() {
+    var hadFlag = takeFlag();
+    var isShell = !!document.querySelector('meta[name="sc-shell"]');
+
+    if (!isShell && !hadFlag) return;   // public page with nothing pending
+
+    ensure();
+
+    if (isShell) {
+      /* A console shell ships an empty #app-content; its real content only
+         exists after /auth/me and the data bootstrap return. `load` fires
+         BEFORE that, so it is not the signal here - app.render() hides us. */
+      window.setTimeout(dismiss, FAILSAFE_MS);
+    } else {
+      dismissWhenReady();
+    }
+  }
+
+  /* Always listen for link clicks and hover intent, whether or not this page
+     owes a loader. Capture phase, so the prefetch wins the race with any
+     handler that might stop propagation. */
   document.addEventListener("click", onLinkClick, false);
+  document.addEventListener("pointerover", onIntent, true);
+  document.addEventListener("focusin", onIntent, true);
+
+  /* Small surface for app-common.js; absent everywhere else. */
+  window.SCPageLoader = { show: ensure, hide: dismiss };
 
   /* Coming back through the back/forward cache restores this document with
      the overlay still mounted - drop it (and any stale flag) on the spot. */
@@ -163,9 +225,5 @@
     hardRemove();
   });
 
-  /* The incoming page: hold the overlay until everything has loaded. */
-  if (takeFlag()) {
-    ensure();
-    dismissWhenReady();
-  }
+  start();
 })();

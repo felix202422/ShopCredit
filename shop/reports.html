@@ -40,6 +40,10 @@
   <link rel="stylesheet" href="../assets/css/pages.css">
   <link rel="stylesheet" href="../assets/css/app.css">
   <link rel="stylesheet" href="../assets/css/print.css">
+  <!-- Marks this document as an authenticated console shell: page-loader.js
+       raises the overlay from <head> (before first paint) and holds it until
+       the page has rendered its real content. -->
+  <meta name="sc-shell" content="1">
   <!-- Blocking (not defer): raises the page-transition overlay before this
        page's first paint, so navigation never shows a blank frame. -->
   <script src="../assets/js/core/page-loader.js"></script>
@@ -48,12 +52,7 @@
   <a class="skip-link" href="#app-content">Skip to content</a>
   <div id="shell"></div>
   <main class="app-main" id="app">
-    <div class="app-content" id="app-content">
-      <div class="page-loading" role="status">
-        <span class="spinner-border spinner-border-sm" aria-hidden="true"></span>
-        <span>Loading workspace…</span>
-      </div>
-    </div>
+    <div class="app-content" id="app-content"></div>
   </main>
   <div id="modal-root"></div>
   <div id="toast-root" class="toast-root" aria-live="polite" aria-atomic="true"></div>

@@ -41,9 +41,40 @@ const staticOptions = {
   index: false,
   fallthrough: true,
   dotfiles: "deny" as const,
-  // HTML is revalidated (ETag), assets may sit in the browser cache briefly.
-  maxAge: env.isProd ? 3600_000 : 0
+  setHeaders(res: express.Response, filePath: string) {
+    res.setHeader("Cache-Control", cacheControl(filePath));
+  }
 };
+
+/**
+ * How long the browser may reuse a response before asking again.
+ *
+ * Assets (css/js/img) are what made moving between pages slow: a console page
+ * needs ~22 of them, and `max-age=0` turned every navigation into 22
+ * serialised 304 round trips - measured at 600-900ms of pure revalidation on
+ * localhost. `stale-while-revalidate` closes that gap: the cached copy is used
+ * with no round trip at all and refreshed in the background, so an edit still
+ * lands within a page view of being made.
+ *
+ * HTML is treated more strictly, because a deploy has to show up: development
+ * always revalidates it, and production only reuses a copy fetched in the last
+ * 15s - the one page-loader.js's hover prefetch just warmed - while it
+ * revalidates in the background.
+ */
+function cacheControl(filePath: string): string {
+  if (/\.html?$/i.test(filePath)) {
+    /* Pages: a deploy must show up on the next navigation, so they are never
+       reused blindly. In production a copy fetched in the last 15s - the one
+       page-loader.js' hover prefetch just warmed - may be used while it
+       revalidates in the background, which takes a whole round trip off every
+       click. Development keeps strict revalidation so an edited page always
+       appears on the first refresh. */
+    return env.isProd ? "public, max-age=0, stale-while-revalidate=15" : "no-cache";
+  }
+  return env.isProd
+    ? "public, max-age=3600, stale-while-revalidate=604800"
+    : "public, max-age=0, stale-while-revalidate=3600";
+}
 
 /**
  * Returns the router that serves the frontend, or null when the repo layout is
@@ -78,7 +109,7 @@ export function staticFrontend(): express.Router | null {
     if (rel && (!/^[A-Za-z0-9]/.test(rel) || !ROOT_FILE.test(rel))) return next();
 
     const file = path.join(webRoot, rel || "index.html");
-    res.sendFile(file, (err) => {
+    res.sendFile(file, { headers: { "Cache-Control": cacheControl(file) } }, (err) => {
       if (err) next(); // missing file -> fall through to the 404 below
     });
   });

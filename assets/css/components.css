@@ -1211,7 +1211,7 @@ body[data-role="admin"] .panel-body.flush > .feed > .feed-item { padding-right: 
   text-align: center;
   background: var(--paper);
   opacity: 1;
-  transition: opacity 0.3s ease;
+  transition: opacity 0.16s ease;
 }
 .page-loader.is-leaving {
   opacity: 0;

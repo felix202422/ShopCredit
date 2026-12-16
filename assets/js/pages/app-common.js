@@ -45,6 +45,8 @@
   app.render = function (html) {
     var content = app.content();
     if (content) content.innerHTML = html;
+    /* Drop the page-transition overlay now that the shell has real content. */
+    if (window.SCPageLoader) window.SCPageLoader.hide();
     app.mountPendingTables();
     window.scrollTo({ top: 0, behavior: "auto" });
   };

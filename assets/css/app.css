@@ -95,17 +95,6 @@
 }
 .mini-note i { margin-top: 0.12rem; color: var(--emerald-600); }
 
-.page-loading {
-  min-height: 46vh;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.6rem;
-  color: var(--muted);
-  font-size: 0.82rem;
-}
-.page-loading .spinner-border { color: var(--emerald-600); }
-
 .kbd {
   font-family: var(--font-sans);
   font-size: 0.66rem;
