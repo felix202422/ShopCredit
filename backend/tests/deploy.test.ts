@@ -646,6 +646,63 @@ describe("sign-in auditing", () => {
   });
 });
 
+/* ------------------------------------------- single-origin static hosting */
+
+describe("static frontend served by the API", () => {
+  it("serves the home page with a CSP that allows the CDN assets", async () => {
+    const res = await request(app).get("/");
+    expect(res.status).toBe(200);
+    expect(res.headers["content-type"]).toContain("text/html");
+    expect(res.text).toContain("<title>");
+
+    const csp = res.headers["content-security-policy"] as string;
+    expect(csp).toContain("https://cdn.jsdelivr.net");
+    expect(csp).toContain("https://cdnjs.cloudflare.com");
+    expect(csp).toContain("https://fonts.googleapis.com");
+  });
+
+  it("serves console pages, assets and root icons", async () => {
+    await request(app).get("/login.html").expect(200);
+    await request(app).get("/shop/dashboard.html").expect(200);
+    await request(app).get("/admin/users.html").expect(200);
+    await request(app).get("/assets/js/core/api.js").expect(200);
+    await request(app).get("/favicon.ico").expect(200);
+    await request(app).get("/robots.txt").expect(200);
+  });
+
+  it("keeps backend sources, dotfiles and other non-web folders unreachable", async () => {
+    for (const path of [
+      "/backend/.env",
+      "/backend/src/app.ts",
+      "/backend/package.json",
+      "/.git/config",
+      "/.gitignore",
+      "/render.yaml",
+      "/docs/BACKUPS.md",
+      "/scripts/backup.sh"
+    ]) {
+      const res = await request(app).get(path);
+      expect(res.status, `${path} must not be served`).toBe(404);
+      expect(res.text).not.toContain("DATABASE_URL");
+      expect(res.text).not.toContain("passwordHash");
+    }
+  });
+
+  it("still answers unknown API routes with JSON, not an HTML page", async () => {
+    const res = await request(app).get("/api/v1/no-such-route");
+    expect(res.status).toBe(404);
+    expect(res.headers["content-type"]).toContain("application/json");
+    expect(res.body.error.message).toBe("Resource not found");
+  });
+
+  it("shows the designed 404 page for missing marketing pages", async () => {
+    const res = await request(app).get("/definitely-not-a-page.html");
+    expect(res.status).toBe(404);
+    expect(res.headers["content-type"]).toContain("text/html");
+    expect(res.text).toContain("<title>");
+  });
+});
+
 /* --------------------------------------------- concurrent repayment lock */
 
 describe("concurrent repayments", () => {

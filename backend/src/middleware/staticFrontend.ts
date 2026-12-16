@@ -72,8 +72,10 @@ export function staticFrontend(): express.Router | null {
     } catch {
       return next(); // malformed percent-encoding
     }
-    if (rel.includes("/") || !/^[A-Za-z0-9]/.test(rel)) return next();
-    if (rel && !ROOT_FILE.test(rel)) return next();
+    if (rel.includes("/")) return next();
+    // "" means the site root -> index.html; anything else must look like a
+    // root-level page/icon before we touch the disk.
+    if (rel && (!/^[A-Za-z0-9]/.test(rel) || !ROOT_FILE.test(rel))) return next();
 
     const file = path.join(webRoot, rel || "index.html");
     res.sendFile(file, (err) => {

@@ -387,21 +387,32 @@ Repository-root files drive deployment:
 
 | File | Purpose |
 |---|---|
-| `render.yaml` | Backend web service (`migrate deploy` then `node dist/server.js`), managed Postgres, static frontend |
+| `render.yaml` | **One** web service: the API also serves the static frontend (`migrate deploy` then `node dist/server.js`), plus managed Postgres |
 | `.github/workflows/ci.yml` | Typecheck + tests against a Postgres service, build, and frontend JS syntax checks on every push/PR |
 | `scripts/backup.sh` | `pg_dump` with verification and rotation; runbook in `docs/BACKUPS.md` |
 | `backend/.env.example` | Every supported variable with safe defaults |
+
+### Single-origin serving
+
+`src/middleware/staticFrontend.ts` makes Express serve the plain-HTML site
+from the repository root, so the site and API share one origin — required for
+the `SameSite=Lax` session cookie (a split-domain setup would silently drop it
+on navigation). It is an **allow-list**: `assets/`, the four console folders,
+root-level `*.html`/icons, and a designed `404.html`; `backend/`, `.env`,
+`.git`, `docs/` and `scripts/` are never reachable. Helmet's CSP is relaxed
+only for the CDN origins the pages actually use (bootstrap, chart.js,
+font-awesome, Google Fonts).
 
 Release checklist:
 
 1. `npm ci && npx prisma generate && npm run typecheck && npm test && npm run build`
 2. `npx prisma migrate deploy` against the target database.
 3. Set `NODE_ENV=production`, a real `DATABASE_URL`, and `FRONTEND_ORIGIN` to
-   the exact frontend URL(s). HTTPS is required for the `Secure` cookie.
+   the site's own URL. HTTPS is required for the `Secure` cookie.
 4. Do **not** set `DEV_RESET_TOKENS` or `ALLOW_PROD_SEED` in production (both
    are neutralised/refused anyway).
-5. Verify `GET /api/v1/health`, then sign in and exercise a full credit
-   lifecycle before inviting users.
+5. Verify `GET /api/v1/health` **and** `GET /` (the home page), then sign in
+   and exercise a full credit lifecycle before inviting users.
 
 ## Handoff checklist
 
