@@ -23,5 +23,9 @@ Thumbs.db
 *.log
 npm-debug.log*
 
+# --- Database backups (never commit dumps) ---
+backups/
+*.dump
+
 # --- Local tool runtimes ---
 .github/modernize/

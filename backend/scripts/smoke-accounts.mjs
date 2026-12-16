@@ -60,7 +60,9 @@ async function main() {
   // Local DB password comes from backend/.env - never hardcode credentials.
   const envPassword = (process.env.PGPASSWORD ?? (() => {
     try {
-      const m = readFileSync(".env", "utf8").match(/^DATABASE_URL\s*=\s*"?[^:]+:([^@"\r\n]+)@/m);
+      // Grab the password between "user:" and "@" - the scheme contains a
+      // colon too, so match from "://" rather than from the start.
+      const m = readFileSync(".env", "utf8").match(/:\/\/[^:@/]+:([^@"\r\n]+)@/);
       return m ? m[1] : "";
     } catch {
       return "";
@@ -80,6 +82,20 @@ async function main() {
     `SELECT (SELECT count(*) FROM "CreditAccount") || '|' || (SELECT count(*) FROM "Payment") || '|' || (SELECT count(*) FROM "CreditApplication") || '|' || (SELECT count(*) FROM "Receipt") || '|' || (SELECT count(*) FROM "Notification") || '|' || (SELECT count(*) FROM "AuditLog" WHERE "type" IN ('ACCOUNT','REPAYMENT'));`
   );
   console.log(`baseline: ${baseline}`);
+
+  // Credit-limit enforcement counts open balances plus pending/approved
+  // applications, and seeded c_1 sits close to its limit - the smoke goods
+  // application would be rejected with 400. Lift the limit for this run and
+  // restore the original value on exit (success, failure or abort).
+  const savedLimit = sql(`SELECT "creditLimit"::text FROM "Customer" WHERE id = 'c_1';`);
+  sql(`UPDATE "Customer" SET "creditLimit" = 0 WHERE id = 'c_1';`);
+  process.on("exit", () => {
+    try {
+      sql(`UPDATE "Customer" SET "creditLimit" = ${Number(savedLimit)} WHERE id = 'c_1';`);
+    } catch {
+      /* best effort - limit is re-read next run */
+    }
+  });
 
   // --- owner login + submit + approve a goods application --------------------
   const owner = new Client();

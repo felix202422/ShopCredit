@@ -50,6 +50,51 @@ const check = (name, ok, detail = "") => {
 };
 
 async function main() {
+  // Shared psql helper (local DB password comes from backend/.env - never
+  // hardcode credentials). Used for assertions, cleanup and limit restore.
+  const { execSync } = await import("node:child_process");
+  const { writeFileSync, readFileSync } = await import("node:fs");
+  const sqlFile = "C:/Users/PC/AppData/Local/Temp/opencode/smoke-check.sql";
+  const envPassword = process.env.PGPASSWORD ?? (() => {
+    try {
+      // Grab the password between "user:" and "@" - the scheme contains a
+      // colon too, so match from "://" rather than from the start.
+      const m = readFileSync(".env", "utf8").match(/:\/\/[^:@/]+:([^@"\r\n]+)@/);
+      return m ? m[1] : "";
+    } catch {
+      return "";
+    }
+  })();
+  const sql = (sqlText) => {
+    writeFileSync(sqlFile, sqlText, "utf8");
+    return execSync(`psql -h 127.0.0.1 -U postgres -d shopcredit -t -A -f "${sqlFile}"`, {
+      encoding: "utf8",
+      env: { ...process.env, PGPASSWORD: envPassword }
+    }).trim();
+  };
+
+  // Credit-limit enforcement counts open balances plus pending/approved
+  // applications, and the seeded c_1/c_2 sit close to their limits - the smoke
+  // fixtures would be rejected with 400. Lift the limits for this run and put
+  // the original values back on exit (success, failure or abort).
+  const savedLimits = sql(
+    `SELECT id || '=' || "creditLimit" FROM "Customer" WHERE id IN ('c_1','c_2') ORDER BY id;`
+  );
+  sql(`UPDATE "Customer" SET "creditLimit" = 0 WHERE id IN ('c_1','c_2');`);
+  const restoreLimits = () => {
+    for (const row of savedLimits.split("\n").filter(Boolean)) {
+      const [id, limit] = row.split("=");
+      sql(`UPDATE "Customer" SET "creditLimit" = ${Number(limit)} WHERE id = '${id}';`);
+    }
+  };
+  process.on("exit", () => {
+    try {
+      restoreLimits();
+    } catch {
+      /* best effort - limits are re-read next run */
+    }
+  });
+
   // --- owner login + submit desk applications --------------------------------
   const owner = new Client();
   await owner.login("owner@shopcredit.co.tz");
@@ -199,25 +244,6 @@ async function main() {
   check("missing CSRF 403", raw.status === 403, `status=${raw.status}`);
 
   // --- notifications + audit written ----------------------------------------
-  const { execSync } = await import("node:child_process");
-  const { writeFileSync, readFileSync } = await import("node:fs");
-  const sqlFile = "C:/Users/PC/AppData/Local/Temp/opencode/smoke-check.sql";
-  // Local DB password comes from backend/.env - never hardcode credentials.
-  const envPassword = process.env.PGPASSWORD ?? (() => {
-    try {
-      const m = readFileSync(".env", "utf8").match(/^DATABASE_URL\s*=\s*"?[^:]+:([^@"\r\n]+)@/m);
-      return m ? m[1] : "";
-    } catch {
-      return "";
-    }
-  })();
-  const sql = (sqlText) => {
-    writeFileSync(sqlFile, sqlText, "utf8");
-    return execSync(`psql -h 127.0.0.1 -U postgres -d shopcredit -t -A -f "${sqlFile}"`, {
-      encoding: "utf8",
-      env: { ...process.env, PGPASSWORD: envPassword }
-    }).trim();
-  };
   const notifCount = sql(
     "SELECT count(*) FROM \"Notification\" WHERE title IN ('New credit application','Your application was approved','Application not approved');"
   );

@@ -26,12 +26,30 @@ if [[ -z "${DATABASE_URL:-}" ]]; then
   exit 1
 fi
 
+# Prisma appends "?schema=public", which libpq rejects as an unknown URI query
+# parameter. Drop only that parameter and keep the rest (sslmode, options...).
+DUMP_URL="$DATABASE_URL"
+if [[ "$DATABASE_URL" == *\?* ]]; then
+  base="${DATABASE_URL%%\?*}"
+  query="${DATABASE_URL#*\?}"
+  kept=""
+  IFS='&' read -ra pairs <<< "$query"
+  for pair in "${pairs[@]}"; do
+    if [[ -z "$pair" || "$pair" == schema=* ]]; then continue; fi
+    kept="${kept:+$kept&}$pair"
+  done
+  DUMP_URL="$base${kept:+?$kept}"
+fi
+
 mkdir -p "$OUT_DIR"
 STAMP="$(date +%Y%m%d-%H%M%S)"
 OUT_FILE="$OUT_DIR/shopcredit-$STAMP.dump"
 
+# Never leave a partial/empty dump behind if pg_dump fails.
+trap 'rm -f "$OUT_FILE"' ERR
+
 echo "Backing up to $OUT_FILE ..."
-pg_dump --dbname="$DATABASE_URL" --format=custom --no-owner --no-privileges --file="$OUT_FILE"
+pg_dump --dbname="$DUMP_URL" --format=custom --no-owner --no-privileges --file="$OUT_FILE"
 
 # --- verify the dump is non-empty and restorable ----------------------------
 SIZE="$(wc -c < "$OUT_FILE" | tr -d ' ')"
