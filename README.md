@@ -6,9 +6,12 @@
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-18-4169E1?logo=postgresql&logoColor=white)](https://www.postgresql.org)
 [![Prisma](https://img.shields.io/badge/Prisma-6-2D3748?logo=prisma&logoColor=white)](https://www.prisma.io)
 [![Tests](https://img.shields.io/badge/tests-163%20passed-brightgreen)](backend/README.md)
+[![CI](https://github.com/felix202422/ShopCredit/actions/workflows/ci.yml/badge.svg)](https://github.com/felix202422/ShopCredit/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Contributions welcome](https://img.shields.io/badge/contributions-welcome-brightgreen.svg)](CONTRIBUTING.md)
 
 ShopCredit is a full-stack credit platform for shops in Tanzania. A plain
-HTML/CSS/JavaScript frontend (55 pages, no framework, no bundler) talks to a
+HTML/CSS/JavaScript frontend (59 pages, no framework, no bundler) talks to a
 Node.js + TypeScript + Express REST API backed by PostgreSQL through Prisma.
 Goods credit and cash loans are tracked as **separate products end to end**,
 money is stored as exact decimals (never floats), and every shop's data is
@@ -151,7 +154,18 @@ npm run dev                 # http://127.0.0.1:4000
 
 Health check: `http://127.0.0.1:4000/api/v1/health`
 
-### Step 2 — serve the frontend
+### Step 2 — open the site
+
+The API also serves the frontend, so there is only one origin to open:
+
+**<http://127.0.0.1:4000/>** — public pages, login and all four consoles are on
+that same origin, which is also what keeps the `SameSite=Lax` session cookie
+working.
+
+#### Alternative: serve the frontend separately
+
+Useful when you want a clean origin per port (each port then starts from a
+fresh dataset) or are testing CORS:
 
 ```bash
 # from the repository root
@@ -166,10 +180,8 @@ Open the origin listed in the backend's `FRONTEND_ORIGIN` (by default
 `http://<frontend-host>:4000/api/v1`; set `window.SC_API_BASE_URL` before the
 scripts load to point elsewhere.
 
-> Any static server works. A server gives you a clean origin per port, so each
-> new port starts from a fresh dataset. Opening `index.html` directly with
-> `file://` shows the public pages, but authenticated consoles need HTTP + the
-> running API.
+> Opening `index.html` directly with `file://` shows the public pages, but
+> authenticated consoles need HTTP + the running API.
 
 ### Deployment
 
@@ -426,6 +438,28 @@ be served over HTTP.
 
 ---
 
+## 11. Contributing
+
+Bug reports, fixes and ideas are welcome. [CONTRIBUTING.md](CONTRIBUTING.md)
+covers local setup, the exact checks CI runs, and the project rules that
+matter — the 46 console pages are generated, money is never a float, and
+`.env` never gets committed. Everyone participating is covered by our
+[Code of Conduct](CODE_OF_CONDUCT.md).
+
+| | |
+| --- | --- |
+| 🐛 Bugs and 💡 ideas | [Issue templates](.github/ISSUE_TEMPLATE/) |
+| 🔒 Security | [SECURITY.md](SECURITY.md) — report **privately**, never in a public issue |
+| ❓ Questions | [SUPPORT.md](SUPPORT.md) |
+| 🔀 Pull requests | [CONTRIBUTING.md](CONTRIBUTING.md#pull-request-guidelines) |
+
+---
+
 ## License
 
-All rights reserved. See the repository owner for licensing terms.
+Licensed under the [MIT Licence](LICENSE) — © 2026 felix202422.
+
+The photography in `assets/img/` is third-party work from Wikimedia Commons
+and keeps its own Creative Commons licence — see
+[Photo credits](#photo-credits). Bootstrap, Font Awesome, Chart.js and Google
+Fonts keep their own licences.

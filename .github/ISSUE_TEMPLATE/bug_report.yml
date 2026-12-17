@@ -1,0 +1,82 @@
+name: Bug report
+description: Something in ShopCredit is broken or behaves unexpectedly
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. Please **never** include a password, a session
+        cookie or anything from `.env` — describe them instead.
+        Security issues belong in
+        [SECURITY.md](https://github.com/felix202422/ShopCredit/blob/main/SECURITY.md),
+        not here.
+  - type: dropdown
+    id: role
+    attributes:
+      label: Role you were signed in as
+      description: The backend enforces permissions per role, so this narrows the search a lot.
+      options:
+        - Platform administrator
+        - Shop owner
+        - Attendant
+        - Customer
+        - Not signed in (public page)
+    validations:
+      required: true
+  - type: input
+    id: location
+    attributes:
+      label: Page or API route
+      description: e.g. `/shop/customers.html` or `POST /api/v1/applications`
+      placeholder: /shop/customers.html
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The exact sequence that triggers it.
+      placeholder: |
+        1. Sign in as the shop owner
+        2. Open Customers
+        3. Click a customer name
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened instead
+      description: Include error text, a wrong number, a blank screen — whatever you saw.
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Console / network output
+      description: Browser console errors and the failing request from the network tab, if any.
+      render: text
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Local build or deployed? OS, Node and PostgreSQL versions.
+      placeholder: |
+        Local, Windows 11, Node 24, PostgreSQL 18
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I searched existing issues and found nothing matching this
+          required: true
+        - label: This report contains no passwords, cookies or `.env` values
+          required: true

@@ -1,0 +1,52 @@
+name: Feature request
+description: Suggest an improvement or a new capability for ShopCredit
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Ideas are welcome. The product is deliberately focused: neighbourhood
+        shops in Tanzania, goods credit and cash loans, four roles.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What is hard or impossible to do today? Who hits it?
+      placeholder: As an attendant I cannot see X, so I have to ask the owner to...
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: What should change, and where (page, API, both)?
+    validations:
+      required: true
+  - type: dropdown
+    id: role
+    attributes:
+      label: Who benefits most
+      options:
+        - Platform administrator
+        - Shop owner
+        - Attendant
+        - Customer
+        - Everyone
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives you considered
+      description: Workarounds you use today, or other designs you rejected.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I searched existing issues and found nothing matching this
+          required: true
+        - label: I understand this is a volunteer-maintained project and a
+            suggestion is not a commitment to build it
+          required: true

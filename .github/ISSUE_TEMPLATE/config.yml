@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security vulnerability
+    url: https://github.com/felix202422/ShopCredit/security/advisories/new
+    about: Report a vulnerability privately. Never open a public issue for security problems.
+  - name: Usage question or setup problem
+    url: https://github.com/felix202422/ShopCredit/blob/main/SUPPORT.md
+    about: Where to ask questions about installing, running or using ShopCredit.
+  - name: Project website
+    url: https://www.shopcredit.co.tz/
+    about: Product overview, features and how the credit lifecycle works.
